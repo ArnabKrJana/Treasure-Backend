@@ -1,3 +1,9 @@
 spring:
   application:
     name: Treasure-Backend
+  profiles:
+    active: dev  # Automatically boot into 'dev' mode
+# Common configurations
+jwt:
+  access-token-expiration: 900000 # 15 minutes in ms
+  refresh-token-expiration: 604800000 # 7 days in ms

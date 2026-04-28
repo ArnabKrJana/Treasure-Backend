@@ -1,0 +1,60 @@
+services:
+  # ⚙️ Spring Boot Backend (For when you fully Dockerize the app later)
+#  app:
+#    build: .
+#    container_name: treasure-backend-app
+#    ports:
+#      - "8080:8080"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=dev
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
+#      - SPRING_DATA_REDIS_HOST=redis
+#      - SPRING_DATA_REDIS_PORT=6379
+#      - TZ=Asia/Kolkata
+#    depends_on:
+#      postgres:
+#        condition: service_healthy # App waits until Postgres is ready
+#      redis:
+#        condition: service_healthy # App waits until Redis is ready
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:latest
+    container_name: treasure-postgres
+    restart: always
+    environment:
+      - POSTGRES_DB=treasure_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - TZ=Asia/Kolkata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_treasure_vol:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:latest
+    container_name: treasure-redis
+    restart: always
+    environment:
+      - TZ=Asia/Kolkata
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_treasure_vol:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"] # Pings Redis. If it replies "PONG", it's healthy.
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+# Persistent Volumes
+volumes:
+  postgres_treasure_vol:
+  redis_treasure_vol:
