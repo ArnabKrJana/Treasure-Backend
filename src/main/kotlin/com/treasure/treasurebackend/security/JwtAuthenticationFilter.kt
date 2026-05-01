@@ -36,12 +36,12 @@ class JwtAuthenticationFilter(
 // validate token
         if (jwtService.isValidToken(accessToken)) {
             val userId = jwtService.extractUserId(accessToken)
-            //If Spring doesn't already have an active login for this request ie. user is
+            //If Spring doesn't already have an active login for this request i.e. user is
             if (SecurityContextHolder.getContext().authentication == null) {
                 val user = userRepository.findByIdOrNull(userId)
                 if (user != null) {
                     // Tell Spring what roles this user has (e.g., ROLE_USER, ROLE_ADMIN)
-                    val authorities = listOf(SimpleGrantedAuthority("ROLE_${Role.USER.name}"))
+                    val authorities = listOf(SimpleGrantedAuthority("ROLE_${user.role.name}"))
                     val authToken = UsernamePasswordAuthenticationToken(
                         user, // We save our custom User object so we can use it in Controllers!
                         null,

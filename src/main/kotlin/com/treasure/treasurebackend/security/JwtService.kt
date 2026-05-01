@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service
 import javax.crypto.SecretKey
 import com.treasure.treasurebackend.entity.User
 import io.jsonwebtoken.Claims
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.Date
 import java.util.UUID
 
@@ -66,5 +68,9 @@ class JwtService(
         return jwtParser.parseSignedClaims(token).payload
     }
 
+    fun hashToken(token: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(token.toByteArray())
+        return Base64.getEncoder().encodeToString(bytes)
+    }
 
 }
