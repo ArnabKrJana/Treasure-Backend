@@ -24,9 +24,9 @@ class SecurityConfig(
                 auth.requestMatchers("/api/auth/**").permitAll()
 
                 // 🔴 ADMIN ONLY ENDPOINTS (Token required + MUST be an admin)
-                auth.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                auth.requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                // 🟡 SECURE ENDPOINTS (Token required for everything else like Wishlist, etc.)
+                // 🟡 SECURE ENDPOINTS (Token required for everything else like Wishlist,user etc.)
                 auth.anyRequest().authenticated()
             }
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)

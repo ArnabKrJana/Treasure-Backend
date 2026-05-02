@@ -72,5 +72,8 @@ class JwtService(
         val bytes = MessageDigest.getInstance("SHA-256").digest(token.toByteArray())
         return Base64.getEncoder().encodeToString(bytes)
     }
+    fun extractExpiration(token: String): Date {
+        return extractAllClaims(token).expiration
+    }
 
 }

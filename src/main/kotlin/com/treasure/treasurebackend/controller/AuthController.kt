@@ -1,9 +1,13 @@
 package com.treasure.treasurebackend.controller
 
 import com.treasure.treasurebackend.dto.*
+import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.service.AuthService
+import com.treasure.treasurebackend.util.extractAccessToken
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -15,7 +19,7 @@ class AuthController(
     @PostMapping("/{provider}")
     fun login(
         @PathVariable provider: String,
-        @Valid @RequestBody request: GoogleLoginRequest // Added @Valid
+        @Valid @RequestBody request: GoogleLoginRequest
     ): ResponseEntity<AuthResponse> {
         if (provider.lowercase() != "google") {
             throw IllegalArgumentException("Unsupported provider: $provider")
@@ -27,7 +31,7 @@ class AuthController(
 
     @PostMapping("/refresh")
     fun refreshSession(
-        @Valid @RequestBody request: RefreshTokenRequest // Added @Valid
+        @Valid @RequestBody request: RefreshTokenRequest
     ): ResponseEntity<AuthResponse> {
         val response = authService.refreshSession(request.refreshToken)
         return ResponseEntity.ok(response)
@@ -35,17 +39,20 @@ class AuthController(
 
     @PostMapping("/logout")
     fun logout(
-        @Valid @RequestBody request: RefreshTokenRequest // Added @Valid
+        @Valid @RequestBody request: RefreshTokenRequest,
+        httpRequest: HttpServletRequest
     ): ResponseEntity<MessageResponse> {
-        authService.logout(request.refreshToken)
+        val accessToken =httpRequest.extractAccessToken()
+        authService.logout(request.refreshToken, accessToken)
+
         return ResponseEntity.ok(MessageResponse("Successfully logged out"))
     }
 
+
     @PostMapping("/google/drive-access")
     fun linkGoogleDrive(
-        @Valid @RequestBody request: DriveAccessRequest // Added @Valid
+        @Valid @RequestBody request: DriveAccessRequest
     ): ResponseEntity<DriveAccessResponse> {
-       // TODO("Not implemented yet,need google drive client secret to proceed,for now it is just mocked to avoid crash during testing endpoints.")
         return ResponseEntity.ok(
             DriveAccessResponse(
                 message = "Google Drive successfully linked",
@@ -54,5 +61,4 @@ class AuthController(
         )
     }
 
-    // NOTE: The @ExceptionHandler has been completely deleted!
 }

@@ -11,4 +11,6 @@ class GlobalConfig {
     fun providesValidation(): Validation{
         return Validation()
     }
+
+
 }
