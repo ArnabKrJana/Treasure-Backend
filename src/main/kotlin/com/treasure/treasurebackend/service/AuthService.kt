@@ -1,10 +1,12 @@
 package com.treasure.treasurebackend.service
 
+import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeTokenRequest
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.treasure.treasurebackend.dto.AuthResponse
+import com.treasure.treasurebackend.dto.DriveAccessResponse
 import com.treasure.treasurebackend.dto.UserDto
 import com.treasure.treasurebackend.entity.RefreshToken
 import com.treasure.treasurebackend.entity.User
@@ -12,6 +14,7 @@ import com.treasure.treasurebackend.entity.enums.UserStatus
 import com.treasure.treasurebackend.repository.RefreshTokenRepository
 import com.treasure.treasurebackend.repository.UserRepository
 import com.treasure.treasurebackend.security.JwtService
+import com.treasure.treasurebackend.util.Constants
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.stereotype.Service
@@ -25,15 +28,16 @@ class AuthService(
     private val userRepository: UserRepository,
     private val jwtService: JwtService,
     private val refreshTokenRepository: RefreshTokenRepository,
-
-    // 1. Inject the RedisTemplate we built in RedisConfig
     private val redisTemplate: RedisTemplate<String, Any>,
 
     @Value("\${google.client-id}")
     private val googleClientId: String,
 
     @Value("\${jwt.refresh-token-expiration}")
-    private val refreshTokenExpirationMs: Long
+    private val refreshTokenExpirationMs: Long,
+
+    @Value("\${google.client-secret}")
+    private val googleClientSecret: String
 ) {
     private val verifier = GoogleIdTokenVerifier.Builder(NetHttpTransport(), GsonFactory.getDefaultInstance())
         .setAudience(Collections.singletonList(googleClientId))
@@ -118,6 +122,47 @@ class AuthService(
         // automatically wipe out their RefreshTokens and WishlistItems!
         userRepository.delete(user)
     }
+
+
+    @Transactional
+    fun linkGoogleDrive(user: User, serverAuthCode: String): DriveAccessResponse {
+        try {
+            // 1. Exchange the one-time code for the permanent tokens
+            val tokenResponse = GoogleAuthorizationCodeTokenRequest(
+                NetHttpTransport(),
+                GsonFactory.getDefaultInstance(),
+                Constants.GOOGLEAPI_SLASH_TOKEN_URL,
+                googleClientId,
+                googleClientSecret,
+                serverAuthCode,
+                "" // CRITICAL: Must be an empty string for Android Native flows!
+            ).execute()
+
+            // 2. Extract the permanent Refresh Token
+            val googleRefreshToken = tokenResponse.refreshToken
+
+            // Google only sends the refresh token the FIRST time the user consents.
+            // If they are re-linking, we might not get a new one, but if we do, save it.
+            if (googleRefreshToken != null) {
+                user.googleRefreshToken = googleRefreshToken
+                user.driveLinked = true
+                userRepository.save(user)
+
+                return DriveAccessResponse("Google Drive successfully linked!", true)
+            } else if (user.driveLinked) {
+                // They didn't get a new token, but they are already linked in our database
+                return DriveAccessResponse("Google Drive is already linked.", true)
+            } else {
+                // Edge case: No token returned, and not linked in DB.
+                // This usually means they need to revoke and re-grant consent in their Google Account.
+                throw IllegalStateException("Failed to retrieve Google Refresh Token. Please disconnect the app in your Google Account settings and try again.")
+            }
+        } catch (e: Exception) {
+            // If the code is expired or invalid, Google throws an exception
+            throw IllegalArgumentException("Invalid Server Auth Code: ${e.message}")
+        }
+    }
+
 
     private fun generateAuthResponse(user: User): AuthResponse {
         val accessToken = jwtService.generateAccessToken(user)

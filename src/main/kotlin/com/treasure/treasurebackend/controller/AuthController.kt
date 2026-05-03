@@ -42,7 +42,7 @@ class AuthController(
         @Valid @RequestBody request: RefreshTokenRequest,
         httpRequest: HttpServletRequest
     ): ResponseEntity<MessageResponse> {
-        val accessToken =httpRequest.extractAccessToken()
+        val accessToken = httpRequest.extractAccessToken()
         authService.logout(request.refreshToken, accessToken)
 
         return ResponseEntity.ok(MessageResponse("Successfully logged out"))
@@ -51,14 +51,19 @@ class AuthController(
 
     @PostMapping("/google/drive-access")
     fun linkGoogleDrive(
+        @AuthenticationPrincipal user: User?,
         @Valid @RequestBody request: DriveAccessRequest
     ): ResponseEntity<DriveAccessResponse> {
-        return ResponseEntity.ok(
-            DriveAccessResponse(
-                message = "Google Drive successfully linked",
-                driveLinked = true
-            )
-        )
+
+        // Safety check: Our SecurityConfig should block unauthenticated users
+        if (user == null) {
+            throw IllegalStateException("You must be logged in to link Google Drive.")
+        }
+
+        // Pass the user and the one-time code to the Service
+        val response = authService.linkGoogleDrive(user, request.serverAuthCode)
+
+        return ResponseEntity.ok(response)
     }
 
 }

@@ -1,5 +1,6 @@
 package com.treasure.treasurebackend.entity
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.treasure.treasurebackend.entity.enums.Role
 import com.treasure.treasurebackend.entity.enums.UserStatus
 import jakarta.persistence.*
@@ -52,10 +53,12 @@ class User(
     // --- BIDIRECTIONAL RELATIONSHIPS FOR CASCADING DELETES ---
 
     // These are the internal app tokens for multi-device login
+    @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], orphanRemoval = true)
     var refreshTokens: MutableList<RefreshToken> = mutableListOf()
 
     // The user's saved games
+    @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], orphanRemoval = true)
     var wishlistItems: MutableList<WishlistItem> = mutableListOf()
 
