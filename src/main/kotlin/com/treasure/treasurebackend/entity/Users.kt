@@ -39,6 +39,7 @@ class User(
     var driveLinked: Boolean = false,
 
     // This is the external Google Drive token
+    @JsonIgnore
     @Column(name = "google_refresh_token")
     var googleRefreshToken: String? = null,
 

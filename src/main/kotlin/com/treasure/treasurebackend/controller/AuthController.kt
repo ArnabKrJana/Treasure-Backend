@@ -56,6 +56,7 @@ class AuthController(
     ): ResponseEntity<DriveAccessResponse> {
 
         // Safety check: Our SecurityConfig should block unauthenticated users
+        //Xtra precusion for authenticated user not to be null
         if (user == null) {
             throw IllegalStateException("You must be logged in to link Google Drive.")
         }

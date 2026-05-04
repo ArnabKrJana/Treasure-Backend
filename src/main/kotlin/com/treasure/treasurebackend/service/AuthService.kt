@@ -127,7 +127,7 @@ class AuthService(
     @Transactional
     fun linkGoogleDrive(user: User, serverAuthCode: String): DriveAccessResponse {
         try {
-            // 1. Exchange the one-time code for the permanent tokens
+            // Exchange the one-time code for the permanent tokens
             val tokenResponse = GoogleAuthorizationCodeTokenRequest(
                 NetHttpTransport(),
                 GsonFactory.getDefaultInstance(),
@@ -135,10 +135,10 @@ class AuthService(
                 googleClientId,
                 googleClientSecret,
                 serverAuthCode,
-                "" // CRITICAL: Must be an empty string for Android Native flows!
+                Constants.GOOGLEAPI_SLASH_OAUTH2PLAYGROUND // CRITICAL: Must be an empty string "" for Android Native flows!
             ).execute()
 
-            // 2. Extract the permanent Refresh Token
+            // Extract the permanent Refresh Token
             val googleRefreshToken = tokenResponse.refreshToken
 
             // Google only sends the refresh token the FIRST time the user consents.
@@ -147,7 +147,7 @@ class AuthService(
                 user.googleRefreshToken = googleRefreshToken
                 user.driveLinked = true
                 userRepository.save(user)
-
+                redisTemplate.delete("user:${user.id}")
                 return DriveAccessResponse("Google Drive successfully linked!", true)
             } else if (user.driveLinked) {
                 // They didn't get a new token, but they are already linked in our database
