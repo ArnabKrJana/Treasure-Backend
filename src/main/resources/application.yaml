@@ -13,3 +13,9 @@ google:
   # This is the Web Client ID from your Google Cloud Console (NOT the Android Client ID)
   client-id: ${GOOGLE_WEB_CLIENT_ID}
   client-secret: ${GOOGLE_WEB_CLIENT_SECRET}
+twitch:
+  client-id:
+  client-secret:
+  access-token:
+itad:
+  key:
