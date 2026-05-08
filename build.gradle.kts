@@ -46,6 +46,8 @@ dependencies {
     runtimeOnly("io.jsonwebtoken:jjwt-jackson") // For JSON parsing
 //Google client library for accessing Google APIs, providing OAuth2 support and request/response handling.
     implementation("com.google.api-client:google-api-client:2.9.0")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
 }
 
 kotlin {

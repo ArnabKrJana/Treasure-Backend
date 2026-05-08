@@ -24,8 +24,12 @@ data class GameEntity(
     val currentPrice: Double?,
     val discountPercent: Int?,
 
+    // Steam Review Data (MISSING ADDED)
+    val upVotes: String?,
+    val upVoteColor: String?,
+
     // IGDB Anticipated Data
-    val expectedReleaseDate: Long?,
+    val expectedReleaseDate: Long?, // Unix timestamp for sorting upcoming games
     val hypeScore: Int?,
 
     // ==========================================
@@ -36,6 +40,12 @@ data class GameEntity(
 
     val developer: String?,
     val publisher: String?,
+
+    // Additional Metadata (MISSING ADDED)
+    val franchise: String?,
+    val releaseDate: String?, // Formatted string from Steam (e.g., "21 May, 2024")
+    val maturityRating: String?, // e.g., "Mature 17+"
+
     val trailerUrl: String?,
 
     // --- JSONB Columns (Replacing Room TypeConverters) ---
@@ -78,7 +88,7 @@ data class GameEntity(
         if (thisEffectiveClass != oEffectiveClass) return false
         other as GameEntity
 
-        return id != null && id == other.id
+        return id == other.id
     }
 
     final override fun hashCode(): Int =
@@ -93,9 +103,9 @@ data class GameEntity(
 
 // Auxiliary classes stored inside the JSONB columns
 data class SystemRequirement(
-    val key: String,
-    val value: String,
-    val type: String // "MINIMUM" or "RECOMMENDED"
+    val specName: String, // MATCHES ANDROID
+    val specValue: String, // MATCHES ANDROID
+    val type: String // "MINIMUM" or "MAXIMUM" (Maps to Android's RequirementType Enum)
 )
 
 data class StoreDeal(

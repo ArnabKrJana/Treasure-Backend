@@ -3,6 +3,7 @@ package com.treasure.treasurebackend.controller
 import com.treasure.treasurebackend.dto.*
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.service.AuthService
+import com.treasure.treasurebackend.service.impl.AuthServiceImpl
 import com.treasure.treasurebackend.util.extractAccessToken
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid

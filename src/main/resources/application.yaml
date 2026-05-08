@@ -3,6 +3,9 @@ spring:
     name: Treasure-Backend
   profiles:
     active: dev  # Automatically boot into 'dev' mode
+  threads:
+    virtual:
+      enabled: true
 # Common configurations
 jwt:
   secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
@@ -16,6 +19,5 @@ google:
 twitch:
   client-id: ${IGDB_CLIENT_ID}
   client-secret: ${IGDB_CLIENT_SECRET}
-  access-token:
 itad:
   api-key: ${ITAD_API_KEY}
