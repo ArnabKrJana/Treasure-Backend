@@ -17,10 +17,10 @@ interface GameService {
     suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity>
 
     /**
-     * Fetches deals from ITAD, strictly filters for Mac (id=2) or Linux (id=3) in-memory,
-     * and saves them to Postgres under "MAC_LINUX_DEALS".
+     * Fetches deals from ITAD, strictly filters for a specific platform in-memory
+     * (e.g., 2 for Mac, 3 for Linux), and saves them to Postgres under a dynamic category.
      */
-    suspend fun getMacAndLinuxDealsPaged(page: Int, size: Int,platformId: Int): Page<GameEntity>
+    suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity>
 
     /**
      * Fetches upcoming games from IGDB and saves under "ANTICIPATED".

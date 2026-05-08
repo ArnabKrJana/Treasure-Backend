@@ -48,5 +48,6 @@ data class ItadPriceDto(
 )
 
 data class ItadPlatformDto(
+    @JsonProperty("id") val id: Int,
     @JsonProperty("name") val name: String           //
 )
