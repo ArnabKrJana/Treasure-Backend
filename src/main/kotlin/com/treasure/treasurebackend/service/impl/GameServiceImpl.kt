@@ -15,7 +15,9 @@ import kotlinx.coroutines.coroutineScope
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
+import java.time.Duration
 import java.time.Instant
 
 @Service
@@ -23,7 +25,8 @@ class GameServiceImpl(
     private val itadClient: ItadApiClient,
     private val igdbClient: IgdbApiClient,
     private val steamClient: SteamApiClient,
-    private val gameRepository: GameRepository
+    private val gameRepository: GameRepository,
+    private val redisTemplate: StringRedisTemplate
 ) : GameService {
 
     // ========================================================================
@@ -61,13 +64,20 @@ class GameServiceImpl(
         return PageImpl(entities, PageRequest.of(page, size), filteredDeals.size.toLong())
     }
 
-    override suspend fun getIgdbAnticipatedPaged(page: Int, size: Int): Page<GameEntity> {
+    override suspend fun getIgdbAnticipatedPaged(page: Int, size: Int): Page<GameEntity> = coroutineScope {
+        val pageRequest = PageRequest.of(page, size)
+
+        // 1. DATABASE CACHE CHECK: Did we already fetch this specific page?
+        val cachedPage = gameRepository.findByCategoryOrderByExpectedReleaseDateDesc("ANTICIPATED", pageRequest)
+        if (cachedPage.hasContent()) {
+            return@coroutineScope cachedPage
+        }
+
+        // 2. PREPARE APICALYPSE QUERIES
         val offset = page * size
-        // Dynamically get the current Unix timestamp so it only fetches future games
         val currentUnixTime = System.currentTimeMillis() / 1000
 
-        // Your exact Apicalypse query with dynamic variables injected
-        val query = """
+        val dataQuery = """
             fields name, cover.image_id, artworks.image_id, first_release_date, hypes, summary, genres.name, platforms.name, external_games.uid, external_games.category;
             where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
             sort hypes desc;
@@ -75,17 +85,41 @@ class GameServiceImpl(
             offset $offset;
         """.trimIndent()
 
-        val igdbGames = igdbClient.fetchGames(query)
+        val countQuery = """
+            where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
+        """.trimIndent()
 
-        // Clean!
+        // 3. REDIS CACHE CHECK FOR TOTAL COUNT
+        val redisCountKey = "igdb:anticipated:total_count"
+        val cachedCountStr = redisTemplate.opsForValue().get(redisCountKey)
+
+
+        // We always fetch the games, but we ONLY fetch the count if Redis doesn't have it!
+        val gamesJob = async(Dispatchers.IO) { igdbClient.fetchGames(dataQuery) }
+
+        val countJob = if (cachedCountStr == null) {
+            async(Dispatchers.IO) { igdbClient.fetchGamesCount(countQuery) }
+        } else null
+
+        // Wait for network calls to finish
+        val igdbGames = gamesJob.await()
+
+        // 5. RESOLVE TOTAL COUNT
+        val totalCount: Long = if (cachedCountStr != null) {
+            cachedCountStr.toLong()
+        } else {
+            // It was a Cache Miss. Extract the count and save it to Redis for 12 hours!
+            val freshCount = countJob?.await()?.count ?: 0L
+            redisTemplate.opsForValue().set(redisCountKey, freshCount.toString(), Duration.ofHours(12))
+            freshCount
+        }
+
+        // 6. MAP, SAVE & RETURN
         val entities = igdbGames.map { it.toEntity("ANTICIPATED") }
-
         gameRepository.saveAll(entities)
 
-        // We pass a rough estimate for total size since IGDB requires a separate /count query for exact totals
-        return PageImpl(entities, PageRequest.of(page, size), 100L)
+        return@coroutineScope PageImpl(entities, pageRequest, totalCount)
     }
-
     // ========================================================================
     // 2. SEARCH & ENRICHMENT
     // ========================================================================
