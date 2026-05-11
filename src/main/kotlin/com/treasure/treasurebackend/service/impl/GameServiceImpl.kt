@@ -3,6 +3,8 @@ package com.treasure.treasurebackend.service.impl
 import com.treasure.treasurebackend.client.IgdbApiClient
 import com.treasure.treasurebackend.client.ItadApiClient
 import com.treasure.treasurebackend.client.SteamApiClient
+import com.treasure.treasurebackend.dto.SteamGameDataDto
+import com.treasure.treasurebackend.dto.itadResponseDto.ItadOverviewPriceDto
 import com.treasure.treasurebackend.entity.GameEntity
 import com.treasure.treasurebackend.entity.StoreDeal
 import com.treasure.treasurebackend.entity.SystemRequirement
@@ -194,41 +196,52 @@ class GameServiceImpl(
             return@coroutineScope game
         }
 
-        // 3. Find the Steam ID (ITAD Info endpoint)
-        val infoResponse = itadClient.getInfo("IN", gameId)
-        val steamAppId = infoResponse.steamAppId?.toString()
+        // 3. 💥 BRANCHING LOGIC: ITAD vs IGDB 💥
+        val isAnticipated = game.category == DealCategory.MOST_ANTICIPATED.name
 
-        // This replaces the parallel async calls previously done in your Android GameRepositoryImpl
-        val steamJob = async(Dispatchers.IO) {
-            if (steamAppId != null) {
-                try {
-                    steamClient.getExtraData(steamAppId)
-                } catch (e: Exception) {
-                    null
-                }
-            } else null
-        }
+        // Variables to hold our parallel results
+        var steamResponse: SteamGameDataDto? = null
+        var overviewResponse: ItadOverviewPriceDto? = null
 
-        val itadOverviewJob = async(Dispatchers.IO) {
+        if (isAnticipated) {
+            // --- PATH A: UNRELEASED GAME (IGDB) ---
+            // The 'gameId' is already a Steam ID (or IGDB ID). We skip ITAD entirely!
             try {
-                itadClient.getPriceOverview("IN", "61,35,16", listOf(gameId))
+                // Assuming it's a Steam ID. If Steam returns null, it was an IGDB ID fallback.
+                val response = steamClient.getExtraData(game.id)
+                steamResponse = response[game.id]?.data
             } catch (e: Exception) {
-                null
+                // Silently catch if the ID was an IGDB fallback that Steam doesn't recognize
             }
+        } else {
+            // --- PATH B: RELEASED GAME (ITAD) ---
+            // 1. Find the Steam ID using the ITAD UUID
+            val infoResponse = itadClient.getInfo("IN", gameId)
+            val steamAppId = infoResponse.steamAppId?.toString()
+
+            // 2. Parallel Fetch: Steam Details + ITAD Prices
+            val steamJob = async(Dispatchers.IO) {
+                if (steamAppId != null) {
+                    try { steamClient.getExtraData(steamAppId) } catch (e: Exception) { null }
+                } else null
+            }
+
+            val itadOverviewJob = async(Dispatchers.IO) {
+                try { itadClient.getPriceOverview("IN", "61,35,16", listOf(gameId)) } catch (e: Exception) { null }
+            }
+
+            steamResponse = steamJob.await()?.get(steamAppId)?.data
+            overviewResponse = itadOverviewJob.await()?.prices?.firstOrNull { it.id == gameId }
         }
 
-        // Wait for both APIs to return
-        val steamResponse = steamJob.await()?.get(steamAppId)?.data
-        val overviewResponse = itadOverviewJob.await()?.prices?.firstOrNull { it.id == gameId }
-
-        // 5. Parse Data (Requirements & Deals)
+        // 4. Parse Requirements (Shared Logic)
         val reqs = parseRequirements(
             steamResponse?.pcRequirements?.minimum,
             steamResponse?.pcRequirements?.recommended
         )
 
+        // 5. Parse Deals (Only exists for Path B)
         val deals = mutableListOf<StoreDeal>()
-
         overviewResponse?.current?.let { deal ->
             deals.add(StoreDeal(deal.shop.name, deal.url ?: "", deal.regular.amount, deal.price.amount))
         }

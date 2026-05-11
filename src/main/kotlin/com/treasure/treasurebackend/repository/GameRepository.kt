@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -29,6 +30,57 @@ interface GameRepository : JpaRepository<GameEntity, String> {
     @Transactional
     @Query("DELETE FROM GameEntity g WHERE g.category = :category")
     fun deleteByCategory(category: String)
+// ========================================================================
+    // TIER 1 & TIER 2: DELETE & DEMOTE QUERIES
+    // ========================================================================
+
+    /**
+     * Step 1: DELETE games in the target categories ONLY IF they are NOT in the wishlist.
+     */
+    @Modifying
+    @Transactional
+    @Query(
+        """
+        DELETE FROM GameEntity g 
+        WHERE g.category IN :categories 
+        AND g.id NOT IN (SELECT w.gameId FROM WishlistItem w)
+    """
+    )
+    fun deleteUnsavedGamesByCategories(@Param("categories") categories: List<String>)
+
+    /**
+     * Step 2: DEMOTE the surviving games in the target categories to "NONE".
+     */
+    @Modifying
+    @Transactional
+    @Query(
+        """
+        UPDATE GameEntity g 
+        SET g.category = 'NONE' 
+        WHERE g.category IN :categories 
+        AND g.id IN (SELECT w.gameId FROM WishlistItem w)
+    """
+    )
+    fun demoteSavedGamesToNone(@Param("categories") categories: List<String>)
+
+
+    // ========================================================================
+    // TIER 3: GARBAGE COLLECTION QUERIES
+    // ========================================================================
+
+    /**
+     * Wipes old SEARCH and NONE games that are no longer wishlisted by anyone.
+     */
+    @Modifying
+    @Transactional
+    @Query(
+        """
+        DELETE FROM GameEntity g 
+        WHERE g.category IN ('SEARCH', 'NONE') 
+        AND g.id NOT IN (SELECT w.gameId FROM WishlistItem w)
+    """
+    )
+    fun deleteOrphanedSearchAndNoneGames()
 }
 /*
 By just passing PageRequest.of(page, size) from your Controller into this method,

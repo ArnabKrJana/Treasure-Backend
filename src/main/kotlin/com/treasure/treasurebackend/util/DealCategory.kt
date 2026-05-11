@@ -7,4 +7,5 @@ enum class DealCategory(val categoryName: String) {
     MOST_ANTICIPATED("MostAnticated"),
     MAC_COMPATIBLE("MacCompatible"),
     LINUX_COMPATIBLE("LinuxCompatible"),
+    NONE("None")
 }
