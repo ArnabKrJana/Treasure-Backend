@@ -1,3 +1,6 @@
+server:
+  servlet:
+    context-path: /api/v1
 spring:
   application:
     name: Treasure-Backend
@@ -21,3 +24,17 @@ twitch:
   client-secret: ${IGDB_CLIENT_SECRET}
 itad:
   api-key: ${ITAD_API_KEY}
+control:
+  super-admin-email: ${SUPER_ADMIN_USER_ID}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only expose health and metrics over the web in production
+        include: "health, metrics"
+  endpoint:
+    health:
+      # Hide Postgres/Redis details from unauthenticated users
+      show-details: when_authorized
+      roles: "ADMIN"

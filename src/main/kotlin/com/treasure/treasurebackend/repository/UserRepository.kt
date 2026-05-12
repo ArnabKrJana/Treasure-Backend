@@ -1,6 +1,8 @@
 package com.treasure.treasurebackend.repository
 
 import com.treasure.treasurebackend.entity.User
+import com.treasure.treasurebackend.entity.enums.Role
+import com.treasure.treasurebackend.entity.enums.UserStatus
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface UserRepository : JpaRepository<User, Long> {
@@ -14,5 +16,6 @@ interface UserRepository : JpaRepository<User, Long> {
     fun existsByEmail(email: String): Boolean
     // totalUsers
 
-    //findById
+    fun countByStatus(status: UserStatus): Long
+    fun countByRole(role: Role): Long
 }

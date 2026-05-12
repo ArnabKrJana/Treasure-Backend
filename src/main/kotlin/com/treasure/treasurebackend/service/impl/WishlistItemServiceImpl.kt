@@ -1,0 +1,53 @@
+package com.treasure.treasurebackend.service.impl
+
+import com.treasure.treasurebackend.entity.WishlistItem
+import com.treasure.treasurebackend.repository.UserRepository
+import com.treasure.treasurebackend.repository.WishlistItemRepository
+import com.treasure.treasurebackend.service.WishlistItemService
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.stereotype.Service
+
+@Service
+class WishlistServiceImpl(
+    private val wishlistRepository: WishlistItemRepository,
+    private val userRepository: UserRepository,
+    private val redisTemplate: StringRedisTemplate
+) : WishlistItemService {
+
+    override suspend fun toggleWishlist(userId: Long, gameId: String): String = withContext(Dispatchers.IO) {
+        // 1. Check if the game is already in this user's wishlist
+        val existingItem = wishlistRepository.findByUserIdAndGameId(userId, gameId)
+
+        if (existingItem != null) {
+            // 2a. It exists! Remove it.
+            wishlistRepository.delete(existingItem)
+            return@withContext "Removed from wishlist"
+        } else {
+            // 2b. It doesn't exist! Create proxy and Add it.
+            val userProxy = userRepository.getReferenceById(userId)
+            val newItem = WishlistItem(user = userProxy, gameId = gameId)
+            wishlistRepository.save(newItem)
+            return@withContext "Added to wishlist"
+        }
+    }
+
+    override suspend fun getWishlistPrices(userId: Long): Map<String, String> = withContext(Dispatchers.IO) {
+        // 1. Get ONLY the games this specific user cares about
+        val gameIds = wishlistRepository.findGameIdsByUserId(userId)
+
+        // 2. Fetch all their prices from Redis instantly
+        val priceMap = mutableMapOf<String, String>()
+
+        gameIds.forEach { gameId ->
+            val cachedPriceJson = redisTemplate.opsForValue().get("wishlist:price:$gameId")
+            if (cachedPriceJson != null) {
+                priceMap[gameId] = cachedPriceJson
+            }
+        }
+
+        return@withContext priceMap
+    }
+}

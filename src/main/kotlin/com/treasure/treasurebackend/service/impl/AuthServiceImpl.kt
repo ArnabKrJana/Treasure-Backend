@@ -10,6 +10,7 @@ import com.treasure.treasurebackend.dto.DriveAccessResponse
 import com.treasure.treasurebackend.dto.UserDto
 import com.treasure.treasurebackend.entity.RefreshToken
 import com.treasure.treasurebackend.entity.User
+import com.treasure.treasurebackend.entity.enums.Role
 import com.treasure.treasurebackend.entity.enums.UserStatus
 import com.treasure.treasurebackend.repository.RefreshTokenRepository
 import com.treasure.treasurebackend.repository.UserRepository
@@ -38,7 +39,11 @@ class AuthServiceImpl(
     private val refreshTokenExpirationMs: Long,
 
     @Value("\${google.client-secret}")
-    private val googleClientSecret: String
+    private val googleClientSecret: String,
+
+    @Value("\${control.super-admin-email}")
+    private val superAdminEmail: String
+
 ): AuthService {
     private val verifier = GoogleIdTokenVerifier.Builder(NetHttpTransport(), GsonFactory.getDefaultInstance())
         .setAudience(Collections.singletonList(googleClientId))
@@ -61,6 +66,7 @@ class AuthServiceImpl(
         val email = payload.email
 
         var user = userRepository.findByProviderId(providerId)
+        var isNewOrUpdated = false
 
         if (user == null) {
             user = User(
@@ -68,7 +74,19 @@ class AuthServiceImpl(
                 providerId = providerId,
                 fullName = payload["name"] as String?,
                 profilePicture = payload["picture"] as String?
+                // role defaults to Role.USER in your entity
             )
+            isNewOrUpdated = true
+        }
+
+        // If this is the boss logging in, and they aren't an admin yet, promote them!
+        if (email == superAdminEmail && user.role != Role.ADMIN) {
+            user.role = Role.ADMIN
+            isNewOrUpdated = true
+        }
+
+        // Only save if it's a brand new user OR if we just promoted them to Admin
+        if (isNewOrUpdated) {
             user = userRepository.save(user)
         }
 

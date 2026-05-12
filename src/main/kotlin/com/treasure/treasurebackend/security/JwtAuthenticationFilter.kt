@@ -2,6 +2,7 @@ package com.treasure.treasurebackend.security
 
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.entity.enums.Role
+import com.treasure.treasurebackend.entity.enums.UserStatus
 import com.treasure.treasurebackend.repository.UserRepository
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -72,7 +73,13 @@ class JwtAuthenticationFilter(
 
                 // C. Log them in
                 if (user != null) {
-                    val authorities = listOf(SimpleGrantedAuthority("ROLE_${user.role.name}"))
+                    if (user.status == UserStatus.BANNED) {
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN, "This account is banned.")
+                        return // Immediately halt the request!
+                    }
+                    //  Map the granular strings into Spring Authorities
+                    val authorities = user.role.authorities.map { SimpleGrantedAuthority(it) }
+
                     val authToken = UsernamePasswordAuthenticationToken(
                         user,
                         null,

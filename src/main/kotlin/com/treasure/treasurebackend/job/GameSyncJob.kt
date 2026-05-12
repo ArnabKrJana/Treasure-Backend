@@ -1,9 +1,9 @@
 package com.treasure.treasurebackend.job
 
 import com.treasure.treasurebackend.repository.GameRepository
-import com.treasure.treasurebackend.repository.WishlistRepository
 import com.treasure.treasurebackend.service.GameService
 import com.treasure.treasurebackend.client.ItadApiClient // Adjust to your actual client import
+import com.treasure.treasurebackend.repository.WishlistItemRepository
 import com.treasure.treasurebackend.util.DealCategory
 import com.treasure.treasurebackend.util.JobConstants
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 @Component
 class GameSyncJob(
     private val gameRepository: GameRepository,
-    private val wishlistRepository: WishlistRepository,
+    private val wishlistRepository: WishlistItemRepository,
     private val gameService: GameService,
     private val itadClient: ItadApiClient,
     private val redisTemplate: StringRedisTemplate // For Tier 4 Wishlist caching

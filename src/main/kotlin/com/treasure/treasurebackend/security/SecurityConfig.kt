@@ -2,6 +2,7 @@ package com.treasure.treasurebackend.security
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
@@ -10,6 +11,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 class SecurityConfig(
     private val jwtAuthFilter: JwtAuthenticationFilter
 ) {
@@ -21,12 +23,17 @@ class SecurityConfig(
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { auth ->
                 // 🟢 PUBLIC ENDPOINTS (No token required)
-                auth.requestMatchers("/api/auth/**").permitAll()
+                // Since context-path is /api/v1 globally, we only match the route after it.
+                auth.requestMatchers("/auth/**").permitAll()
 
-                // 🔴 ADMIN ONLY ENDPOINTS (Token required + MUST be an admin)
-                auth.requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Allow load balancers to check if the server is alive
+                auth.requestMatchers("/actuator/health").permitAll()
 
-                // 🟡 SECURE ENDPOINTS (Token required for everything else like Wishlist,user etc.)
+                // Require Admin privileges to see metrics, heapdumps, or detailed health
+                auth.requestMatchers("/actuator/**").hasAuthority("admin:view_stats")
+
+                // 🟡 SECURE ENDPOINTS (Token required for everything else like Wishlist, Admin, User, etc.)
+                // Note: Admin routes are protected dynamically by @PreAuthorize annotations on the controllers!
                 auth.anyRequest().authenticated()
             }
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
