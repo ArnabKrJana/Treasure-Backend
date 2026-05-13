@@ -50,22 +50,6 @@ class AuthController(
     }
 
 
-    @PostMapping("/google/drive-access")
-    fun linkGoogleDrive(
-        @AuthenticationPrincipal user: User?,
-        @Valid @RequestBody request: DriveAccessRequest
-    ): ResponseEntity<DriveAccessResponse> {
 
-        // Safety check: Our SecurityConfig should block unauthenticated users
-        //Xtra precusion for authenticated user not to be null
-        if (user == null) {
-            throw IllegalStateException("You must be logged in to link Google Drive.")
-        }
-
-        // Pass the user and the one-time code to the Service
-        val response = authService.linkGoogleDrive(user, request.serverAuthCode)
-
-        return ResponseEntity.ok(response)
-    }
 
 }

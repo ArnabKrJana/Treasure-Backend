@@ -50,6 +50,7 @@ class User(
     @UpdateTimestamp
     @Column(name = "updated_at")
     val updatedAt: LocalDateTime? = null
+
 ) {
     // --- BIDIRECTIONAL RELATIONSHIPS FOR CASCADING DELETES ---
 
@@ -63,7 +64,9 @@ class User(
     @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], orphanRemoval = true)
     var wishlistItems: MutableList<WishlistItem> = mutableListOf()
 
-
+    @JsonIgnore
+    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], orphanRemoval = true)
+    var driveSyncLogs: MutableList<DriveSyncLog> = mutableListOf()
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

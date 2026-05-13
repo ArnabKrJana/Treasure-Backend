@@ -8,6 +8,7 @@ data object Constants {
     const val STEAM_URL="https://store.steampowered.com/api"
     const val IGDB_BASE_URL = "https://api.igdb.com/v4"
     const val TWITCH_AUTH_URL = "https://id.twitch.tv/oauth2"
+    const val GOOGLE_APIS_URL="https://www.googleapis.com"
     //Headers
     const val HEADER_CLIENT_ID = "Client-ID"
     const val HEADER_AUTHORIZATION = "Authorization"
