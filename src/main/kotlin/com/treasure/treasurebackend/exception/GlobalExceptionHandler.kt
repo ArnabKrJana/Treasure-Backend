@@ -48,7 +48,8 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception::class)
     fun handleGenericException(e: Exception): ResponseEntity<Map<String, String>> {
-        // In a real production app, you would log 'e.message' to a server file here
+        e.printStackTrace()
+
         return ResponseEntity
             .status(HttpStatus.INTERNAL_SERVER_ERROR)
             .body(mapOf("error" to "An unexpected internal server error occurred"))

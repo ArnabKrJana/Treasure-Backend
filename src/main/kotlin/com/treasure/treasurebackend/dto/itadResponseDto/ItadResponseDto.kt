@@ -14,8 +14,8 @@ data class ItadResponseDto(
 data class ItadDealItemDto(
     @JsonProperty("id") val id: String,           //
     @JsonProperty("title") val title: String,     //
-    @JsonProperty("slug") val slug: String,       //
-    @JsonProperty("type") val type: String,       // "game" or "dlc"
+    @JsonProperty("slug") val slug: String?,       //
+    @JsonProperty("type") val type: String?,       // "game" or "dlc"
     @JsonProperty("assets") val assets: ItadAssetsDto?, // Contains images
     @JsonProperty("deal") val deal: ItadDealDetailDto   // Contains price/shop info
 )

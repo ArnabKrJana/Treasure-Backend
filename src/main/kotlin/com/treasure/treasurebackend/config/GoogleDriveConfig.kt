@@ -11,6 +11,8 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
 
 @Configuration
 class GoogleDriveConfig {
+    @Bean
+    fun providesRestClientBuilder(): RestClient.Builder = RestClient.builder()
 
     @Bean
     fun googleDriveApiClient(restClientBuilder: RestClient.Builder): GoogleDriveApiClient {

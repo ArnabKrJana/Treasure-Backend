@@ -10,6 +10,7 @@ import com.treasure.treasurebackend.service.AuthService
 import com.treasure.treasurebackend.service.DriveSyncService
 import com.treasure.treasurebackend.service.impl.AuthServiceImpl
 import com.treasure.treasurebackend.util.extractAccessToken
+import io.swagger.v3.oas.annotations.Parameter
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
@@ -28,7 +29,7 @@ class UserController(
 ) {
     @PostMapping("/me/drive/link")
     fun linkGoogleDrive(
-        @AuthenticationPrincipal user: User?,
+      @Parameter(hidden = true)  @AuthenticationPrincipal user: User?,
         @Valid @RequestBody request: DriveAccessRequest
     ): ResponseEntity<DriveAccessResponse> {
 
@@ -46,8 +47,8 @@ class UserController(
 
     @DeleteMapping("/me")
     fun deleteMyAccount(
-        @AuthenticationPrincipal user: User,
-        httpRequest: HttpServletRequest
+        @Parameter(hidden = true) @AuthenticationPrincipal user: User,
+        @Parameter(hidden = true) httpRequest: HttpServletRequest
     ): ResponseEntity<MessageResponse> {
 
         val accessToken = httpRequest.extractAccessToken()
@@ -58,7 +59,7 @@ class UserController(
 
     @PostMapping("/me/drive/sync")
     suspend fun queueDriveSync(
-        @AuthenticationPrincipal user: User?,
+        @Parameter(hidden = true) @AuthenticationPrincipal user: User?,
         @Valid @RequestBody request: DriveSyncRequest
     ): ResponseEntity<MessageResponse> {
         if (user == null) throw IllegalStateException("Must be logged in.")
@@ -69,7 +70,7 @@ class UserController(
 
     @PostMapping("/me/drive/sync/status")
     suspend fun checkDriveSyncStatus(
-        @AuthenticationPrincipal user: User?,
+      @Parameter(hidden = true)  @AuthenticationPrincipal user: User?,
         @RequestBody gameIds: List<String>
     ): ResponseEntity<List<DriveSyncStatusResponse>> {
         if (user == null) throw IllegalStateException("Must be logged in.")

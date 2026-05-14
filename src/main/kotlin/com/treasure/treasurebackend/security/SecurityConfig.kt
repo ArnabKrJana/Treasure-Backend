@@ -28,7 +28,14 @@ class SecurityConfig(
 
                 // Allow load balancers to check if the server is alive
                 auth.requestMatchers("/actuator/health").permitAll()
-
+                // 🟢 SWAGGER UI ENDPOINTS
+                auth.requestMatchers(
+                    "/v3/api-docs",          // Exact match for the JSON
+                    "/v3/api-docs.yaml",     // Exact match for the YAML
+                    "/v3/api-docs/**",       // Anything under api-docs
+                    "/swagger-ui/**",        // The HTML pages and CSS
+                    "/swagger-ui.html"       // The root HTML page
+                ).permitAll()
                 // Require Admin privileges to see metrics, heapdumps, or detailed health
                 auth.requestMatchers("/actuator/**").hasAuthority("admin:view_stats")
 

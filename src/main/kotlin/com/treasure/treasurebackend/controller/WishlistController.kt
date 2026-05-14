@@ -3,6 +3,7 @@ package com.treasure.treasurebackend.controller
 
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.service.WishlistItemService
+import io.swagger.v3.oas.annotations.Parameter
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
@@ -16,7 +17,7 @@ class WishlistController(
     @PostMapping("/{gameId}")
     suspend fun toggleWishlist(
         @PathVariable gameId: String,
-        @AuthenticationPrincipal principal: User
+       @Parameter(hidden = true) @AuthenticationPrincipal principal: User
     ): ResponseEntity<String> {
         // Handoff to Service
         val resultMessage = wishlistService.toggleWishlist(principal.id, gameId)
@@ -25,7 +26,7 @@ class WishlistController(
 
     @GetMapping("/prices")
     suspend fun getWishlistPrices(
-        @AuthenticationPrincipal principal: User
+        @Parameter(hidden = true) @AuthenticationPrincipal principal: User
     ): ResponseEntity<Map<String, String>> {
         // Handoff to Service
         val prices = wishlistService.getWishlistPrices(principal.id)

@@ -48,6 +48,10 @@ dependencies {
     implementation("com.google.api-client:google-api-client:2.9.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
+// Source: https://mvnrepository.com/artifact/org.springdoc/springdoc-openapi-bom
+    implementation(platform("org.springdoc:springdoc-openapi-bom:3.0.3"))
+    // Source: https://mvnrepository.com/artifact/org.springdoc/springdoc-openapi-starter-webmvc-ui
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
 }
 
 kotlin {

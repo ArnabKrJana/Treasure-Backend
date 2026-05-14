@@ -11,9 +11,7 @@ import org.springframework.web.client.support.RestClientAdapter
 import org.springframework.web.service.invoker.HttpServiceProxyFactory
 
 @Configuration
-class IgdbConfig(
-    private val igdbAuthInterceptor: IgdbAuthInterceptor
-) {
+class IgdbConfig{
 
     @Bean
     fun twitchAuthClient(): TwitchAuthClient {
@@ -25,7 +23,7 @@ class IgdbConfig(
     }
 
     @Bean
-    fun igdbApiClient(): IgdbApiClient {
+    fun igdbApiClient(igdbAuthInterceptor: IgdbAuthInterceptor): IgdbApiClient {
         val restClient = RestClient.builder()
             .baseUrl(Constants.IGDB_BASE_URL)
             .requestInterceptor(igdbAuthInterceptor) // Attach the dynamic header logic!

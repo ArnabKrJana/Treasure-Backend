@@ -87,7 +87,7 @@ class GameSyncJob(
             chunks.forEach { chunk ->
                 launch(Dispatchers.IO) {
                     try {
-                        val response = itadClient.getPriceOverview("IN", "61,35,16", chunk)
+                        val response = itadClient.getPriceOverview("IN", listOf(61,35,16), chunk)
 
                         // 3. Save directly to Redis RAM with a 4-hour TTL
                         response.prices?.forEach { priceItem ->

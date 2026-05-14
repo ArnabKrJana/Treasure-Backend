@@ -53,7 +53,7 @@ class GameServiceImpl(
         val sortParam = if (category == DealCategory.HOT_DEALS.name) "-hot" else "-cut"
 
         // Fire the request to ITAD
-        val response = itadClient.getDeals("IN", sortParam, "61,35,16", size, offset)
+        val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
 
         // 3. MAP & SAVE TO POSTGRESQL
         val entities = response.list.map { it.toEntity(category) }
@@ -91,7 +91,7 @@ class GameServiceImpl(
         val overFetchSize = size * 4
 
         // Fetching with "-hot" to ensure high-quality games surface first
-        val response = itadClient.getDeals("IN", "-hot", "61,35,16", overFetchSize, offset)
+        val response = itadClient.getDeals("IN", "-hot", listOf(61, 35, 16), overFetchSize, offset)
 
         // IN-MEMORY FILTER: Keep only games where the platform array contains our target ID
         val filteredDeals = response.list.filter { deal ->
@@ -227,7 +227,7 @@ class GameServiceImpl(
             }
 
             val itadOverviewJob = async(Dispatchers.IO) {
-                try { itadClient.getPriceOverview("IN", "61,35,16", listOf(gameId)) } catch (e: Exception) { null }
+                try { itadClient.getPriceOverview("IN", listOf(61, 35, 16), listOf(gameId)) } catch (e: Exception) { null }
             }
 
             steamResponse = steamJob.await()?.get(steamAppId)?.data
