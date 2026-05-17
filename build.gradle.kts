@@ -52,6 +52,9 @@ dependencies {
     implementation(platform("org.springdoc:springdoc-openapi-bom:3.0.3"))
     // Source: https://mvnrepository.com/artifact/org.springdoc/springdoc-openapi-starter-webmvc-ui
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
+    // Source: https://mvnrepository.com/artifact/com.bucket4j/bucket4j-core
+    implementation("com.bucket4j:bucket4j-core:8.7.0")
+    implementation("com.bucket4j:bucket4j-redis:8.7.0")
 }
 
 kotlin {
