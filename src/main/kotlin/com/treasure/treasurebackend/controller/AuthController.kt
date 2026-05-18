@@ -32,9 +32,12 @@ class AuthController(
 
     @PostMapping("/refresh")
     fun refreshSession(
-        @Valid @RequestBody request: RefreshTokenRequest
+        @Valid @RequestBody request: RefreshTokenRequest,
+        httpRequest: HttpServletRequest
     ): ResponseEntity<AuthResponse> {
-        val response = authService.refreshSession(request.refreshToken)
+        // Extract the old access token from the Authorization header
+        val oldAccessToken = httpRequest.extractAccessToken()
+        val response = authService.refreshSession(request.refreshToken, oldAccessToken)
         return ResponseEntity.ok(response)
     }
 

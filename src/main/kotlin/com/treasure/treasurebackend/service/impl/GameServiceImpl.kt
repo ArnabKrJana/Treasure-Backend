@@ -91,7 +91,7 @@ class GameServiceImpl(
         val fetchedEntities = filteredDeals.map { it.toEntity(targetCategory) }
         val savedEntities = mergeAndSaveGames(fetchedEntities)
 
-        val totalCount = if (response.hasMore && filteredDeals.size == size) {
+        val totalCount = if (response.hasMore) {
             ((page + 1) * size + 1).toLong()
         } else {
             (page * size + filteredDeals.size).toLong()

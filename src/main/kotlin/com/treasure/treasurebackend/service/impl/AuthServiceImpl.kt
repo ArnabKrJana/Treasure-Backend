@@ -98,7 +98,7 @@ class AuthServiceImpl(
     }
 
     @Transactional
-   override fun refreshSession(oldRefreshToken: String): AuthResponse {
+   override fun refreshSession(oldRefreshToken: String,oldAccessToken: String?): AuthResponse {
 
         val hashedToken = jwtService.hashToken(oldRefreshToken)
 
@@ -118,7 +118,10 @@ class AuthServiceImpl(
         }
 
         refreshTokenRepository.delete(storedToken)
-
+// Blacklist the old access token so it can't be used again!
+        if (!oldAccessToken.isNullOrBlank()) {
+            blacklistAccessToken(oldAccessToken)
+        }
         return generateAuthResponse(user)
     }
 

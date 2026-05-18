@@ -16,10 +16,11 @@ data class IgdbGameDto(
     @JsonProperty("external_games") val externalGames: List<IgdbExternalGame>?
 )
 
-data class IgdbImage(@JsonProperty("image_id") val imageId: String)
-data class IgdbCategory(val name: String)
-data class IgdbExternalGame(val uid: String, val category: Int)
+data class IgdbImage(@JsonProperty("image_id") val imageId: String? = null)
+data class IgdbCategory(val name: String? = null)
+data class IgdbExternalGame(val uid: String, val category: Int?=null)
 
 data class IgdbCountDto(
     @JsonProperty("count") val count: Long
 )
+

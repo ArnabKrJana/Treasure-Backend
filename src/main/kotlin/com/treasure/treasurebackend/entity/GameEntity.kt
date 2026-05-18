@@ -76,5 +76,16 @@ data class GameEntity(
         if (this is HibernateProxy) this.hibernateLazyInitializer.persistentClass.hashCode() else javaClass.hashCode()
 }
 
-data class SystemRequirement(val specName: String, val specValue: String, val type: String)
-data class StoreDeal(val storeName: String, val dealUrl: String, val originalPrice: Double, val currentPrice: Double)
+// Add default values to generate a no-args constructor for Jackson
+data class SystemRequirement(
+    val specName: String = "",
+    val specValue: String = "",
+    val type: String = ""
+)
+
+data class StoreDeal(
+    val storeName: String = "",
+    val dealUrl: String = "",
+    val originalPrice: Double = 0.0,
+    val currentPrice: Double = 0.0
+)
