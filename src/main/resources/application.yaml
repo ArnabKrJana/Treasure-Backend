@@ -12,7 +12,7 @@ spring:
 # Common configurations
 jwt:
   secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
-  access-token-expiration: 900000 # 15 minutes in ms
+  access-token-expiration: 86400000 #900000 # 15 minutes in ms
   refresh-token-expiration: 604800000 # 7 days in ms
 # Google OAuth2 Configuration
 google:
@@ -26,7 +26,9 @@ itad:
   api-key: ${ITAD_API_KEY}
 control:
   super-admin-email: ${SUPER_ADMIN_USER_ID}
-
+rate-limit:
+  capacity: 5
+  refill: 2
 management:
   endpoints:
     web:

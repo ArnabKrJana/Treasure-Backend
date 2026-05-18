@@ -19,8 +19,13 @@ import kotlinx.coroutines.coroutineScope
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.retry.annotation.Backoff
+import org.springframework.retry.annotation.Retryable
 import org.springframework.stereotype.Service
+import org.springframework.web.client.RestClientException
+import java.net.SocketException
 import java.time.Duration
 import java.time.Instant
 
@@ -33,96 +38,79 @@ class GameServiceImpl(
     private val redisTemplate: StringRedisTemplate
 ) : GameService {
 
-    // ========================================================================
-    // 1. PAGINATION & BATCH FETCHING
-    // ========================================================================
-
+    @Retryable(
+        retryFor = [RestClientException::class, SocketException::class],
+        maxAttempts = 3,
+        backoff = Backoff(delay = 2000, multiplier = 2.0)
+    )
     override suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity> {
+        val targetCategory = DealCategory.valueOf(category)
         val pageRequest = PageRequest.of(page, size)
 
-        // 1. DATABASE CACHE CHECK
-        val cachedPage = gameRepository.findByCategory(category, pageRequest)
-        if (cachedPage.hasContent()) {
-            return cachedPage
-        }
+        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
+        if (cachedPage.hasContent()) return cachedPage
 
-        // 2. CACHE MISS: Prepare ITAD Request
         val offset = page * size
+        val sortParam = if (targetCategory == DealCategory.HOT_DEALS) "-hot" else "-cut"
 
-        // Map the request to the correct ITAD sorting parameter based on your DealCategory enum
-        val sortParam = if (category == DealCategory.HOT_DEALS.name) "-hot" else "-cut"
-
-        // Fire the request to ITAD
         val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
 
-        // 3. MAP & SAVE TO POSTGRESQL
-        val entities = response.list.map { it.toEntity(category) }
-        gameRepository.saveAll(entities)
+        val fetchedEntities = response.list.map { it.toEntity(targetCategory) }
+        val savedEntities = mergeAndSaveGames(fetchedEntities)
 
-        // 4. YOUR SKETCH LOGIC: The Dynamic Total Count Workaround
         val totalCount = if (response.hasMore) {
-            // Fake a total size just large enough to force Spring/Android to request the next page
             ((page + 1) * size + 1).toLong()
         } else {
-            // End of pagination reached! Lock in the exact final count.
             (page * size + response.list.size).toLong()
         }
 
-        return PageImpl(entities, pageRequest, totalCount)
+        return PageImpl(savedEntities, pageRequest, totalCount)
     }
 
+    @Retryable(
+        retryFor = [RestClientException::class, SocketException::class],
+        maxAttempts = 3,
+        backoff = Backoff(delay = 2000, multiplier = 2.0)
+    )
     override suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity> {
-        val categoryName = if (platformId == 2) {
-            DealCategory.MAC_COMPATIBLE.name
-        } else {
-            DealCategory.LINUX_COMPATIBLE.name
-        }
-
+        val targetCategory = if (platformId == 2) DealCategory.MAC_COMPATIBLE else DealCategory.LINUX_COMPATIBLE
         val pageRequest = PageRequest.of(page, size)
 
-        // 1. DATABASE CACHE CHECK
-        val cachedPage = gameRepository.findByCategory(categoryName, pageRequest)
-        if (cachedPage.hasContent()) {
-            return cachedPage
-        }
+        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
+        if (cachedPage.hasContent()) return cachedPage
 
-        // 2. CACHE MISS: Prepare ITAD Request
         val offset = page * size
         val overFetchSize = size * 4
 
-        // Fetching with "-hot" to ensure high-quality games surface first
         val response = itadClient.getDeals("IN", "-hot", listOf(61, 35, 16), overFetchSize, offset)
 
-        // IN-MEMORY FILTER: Keep only games where the platform array contains our target ID
         val filteredDeals = response.list.filter { deal ->
             deal.deal.platforms?.any { it.id == platformId } == true
         }.take(size)
 
-        // 3. MAP & SAVE TO POSTGRESQL
-        val entities = filteredDeals.map { it.toEntity(categoryName) }
-        gameRepository.saveAll(entities)
+        val fetchedEntities = filteredDeals.map { it.toEntity(targetCategory) }
+        val savedEntities = mergeAndSaveGames(fetchedEntities)
 
-        // 4. DYNAMIC TOTAL COUNT (The Android Paging3 Fix)
         val totalCount = if (response.hasMore && filteredDeals.size == size) {
             ((page + 1) * size + 1).toLong()
         } else {
             (page * size + filteredDeals.size).toLong()
         }
 
-        return PageImpl(entities, pageRequest, totalCount)
+        return PageImpl(savedEntities, pageRequest, totalCount)
     }
 
+    @Retryable(
+        retryFor = [RestClientException::class, SocketException::class],
+        maxAttempts = 3,
+        backoff = Backoff(delay = 2000, multiplier = 2.0)
+    )
     override suspend fun getIgdbAnticipatedPaged(page: Int, size: Int): Page<GameEntity> = coroutineScope {
-        val pageRequest = PageRequest.of(page, size)
+        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "expectedReleaseDate"))
 
-        // 1. DATABASE CACHE CHECK: Did we already fetch this specific page?
-        val cachedPage =
-            gameRepository.findByCategoryOrderByExpectedReleaseDateDesc(DealCategory.MOST_ANTICIPATED.name, pageRequest)
-        if (cachedPage.hasContent()) {
-            return@coroutineScope cachedPage
-        }
+        val cachedPage = gameRepository.findByCategoriesContaining(DealCategory.MOST_ANTICIPATED, pageRequest)
+        if (cachedPage.hasContent()) return@coroutineScope cachedPage
 
-        // 2. PREPARE APICALYPSE QUERIES
         val offset = page * size
         val currentUnixTime = System.currentTimeMillis() / 1000
 
@@ -138,88 +126,59 @@ class GameServiceImpl(
             where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
         """.trimIndent()
 
-        // 3. REDIS CACHE CHECK FOR TOTAL COUNT
         val redisCountKey = "igdb:anticipated:total_count"
         val cachedCountStr = redisTemplate.opsForValue().get(redisCountKey)
 
-
-        // We always fetch the games, but we ONLY fetch the count if Redis doesn't have it!
         val gamesJob = async(Dispatchers.IO) { igdbClient.fetchGames(dataQuery) }
-
         val countJob = if (cachedCountStr == null) {
             async(Dispatchers.IO) { igdbClient.fetchGamesCount(countQuery) }
         } else null
 
-        // Wait for network calls to finish
         val igdbGames = gamesJob.await()
 
-        // 5. RESOLVE TOTAL COUNT
         val totalCount: Long = if (cachedCountStr != null) {
             cachedCountStr.toLong()
         } else {
-            // It was a Cache Miss. Extract the count and save it to Redis for 12 hours!
             val freshCount = countJob?.await()?.count ?: 0L
             redisTemplate.opsForValue().set(redisCountKey, freshCount.toString(), Duration.ofHours(12))
             freshCount
         }
 
-        // 6. MAP, SAVE & RETURN
-        val entities = igdbGames.map { it.toEntity(DealCategory.MOST_ANTICIPATED.name) }
-        gameRepository.saveAll(entities)
+        // FIX: Pass the Enum, not the String
+        val fetchedEntities = igdbGames.map { it.toEntity(DealCategory.MOST_ANTICIPATED) }
+        val savedEntities = mergeAndSaveGames(fetchedEntities)
 
-        return@coroutineScope PageImpl(entities, pageRequest, totalCount)
+        return@coroutineScope PageImpl(savedEntities, pageRequest, totalCount)
     }
-    // ========================================================================
-    // 2. SEARCH & ENRICHMENT
-    // ========================================================================
 
     override suspend fun searchGames(query: String): List<GameEntity> {
-        // 1. Fetch search results from ITAD
         val results = itadClient.searchGames(query, 20)
 
-        // 2. Map to lightweight GameEntities using our extension function from Mappers.kt
-        val entities = results.map { it.toEntity() }
-
-        // 3. Save to Postgres and return.
-        // We save search results to the DB so that if the user clicks one,
-        // it exists in the database for getEnrichedGameDetails to find!
-        return gameRepository.saveAll(entities)
+        // FIX: Mappers.kt expects 0 arguments for Search
+        val fetchedEntities = results.map { it.toEntity() }
+        return mergeAndSaveGames(fetchedEntities)
     }
 
     override suspend fun getEnrichedGameDetails(gameId: String): GameEntity = coroutineScope {
-        // 1. Grab the base game from PostgreSQL
         val game = gameRepository.findById(gameId)
             .orElseThrow { RuntimeException("Game ID $gameId not found in database") }
 
-        // 2. CACHE CHECK: If we already enriched it, return it instantly!
-        if (game.lastEnrichedAt != null) {
-            return@coroutineScope game
-        }
+        if (game.lastEnrichedAt != null) return@coroutineScope game
 
-        // 3. 💥 BRANCHING LOGIC: ITAD vs IGDB 💥
-        val isAnticipated = game.category == DealCategory.MOST_ANTICIPATED.name
+        val isAnticipated = game.categories.contains(DealCategory.MOST_ANTICIPATED)
 
-        // Variables to hold our parallel results
         var steamResponse: SteamGameDataDto? = null
         var overviewResponse: ItadOverviewPriceDto? = null
 
         if (isAnticipated) {
-            // --- PATH A: UNRELEASED GAME (IGDB) ---
-            // The 'gameId' is already a Steam ID (or IGDB ID). We skip ITAD entirely!
             try {
-                // Assuming it's a Steam ID. If Steam returns null, it was an IGDB ID fallback.
                 val response = steamClient.getExtraData(game.id)
                 steamResponse = response[game.id]?.data
-            } catch (e: Exception) {
-                // Silently catch if the ID was an IGDB fallback that Steam doesn't recognize
-            }
+            } catch (e: Exception) {}
         } else {
-            // --- PATH B: RELEASED GAME (ITAD) ---
-            // 1. Find the Steam ID using the ITAD UUID
             val infoResponse = itadClient.getInfo("IN", gameId)
             val steamAppId = infoResponse.steamAppId?.toString()
 
-            // 2. Parallel Fetch: Steam Details + ITAD Prices
             val steamJob = async(Dispatchers.IO) {
                 if (steamAppId != null) {
                     try { steamClient.getExtraData(steamAppId) } catch (e: Exception) { null }
@@ -234,24 +193,21 @@ class GameServiceImpl(
             overviewResponse = itadOverviewJob.await()?.prices?.firstOrNull { it.id == gameId }
         }
 
-        // 4. Parse Requirements (Shared Logic)
         val reqs = parseRequirements(
             steamResponse?.pcRequirements?.minimum,
             steamResponse?.pcRequirements?.recommended
         )
 
-        // 5. Parse Deals (Only exists for Path B)
         val deals = mutableListOf<StoreDeal>()
         overviewResponse?.current?.let { deal ->
             deals.add(StoreDeal(deal.shop.name, deal.url ?: "", deal.regular.amount, deal.price.amount))
         }
 
-        // 6. Merge Everything Together
         val enrichedGame = game.copy(
             description = steamResponse?.shortDescription?.let { cleanSteamHtml(it) } ?: game.description,
             developer = steamResponse?.developers?.firstOrNull() ?: game.developer,
             publisher = steamResponse?.publishers?.firstOrNull() ?: game.publisher,
-            franchise = null, // ITAD/Steam don't reliably provide franchise strings, so we leave null
+            franchise = null,
             releaseDate = steamResponse?.releaseDate?.date ?: game.releaseDate,
             maturityRating = steamResponse?.requiredAge?.toString() ?: game.maturityRating,
             trailerUrl = steamResponse?.movies?.firstOrNull()?.mp4?.hd ?: game.trailerUrl,
@@ -259,16 +215,46 @@ class GameServiceImpl(
             genres = steamResponse?.genres?.mapNotNull { it.description } ?: game.genres,
             systemRequirements = reqs.ifEmpty { game.systemRequirements },
             otherStores = deals.ifEmpty { game.otherStores },
-            lastEnrichedAt = Instant.now() // Mark it as Enriched!
+            lastEnrichedAt = Instant.now()
         )
 
-        // 7. Save the fully enriched row back to PostgreSQL and return to Android
         return@coroutineScope gameRepository.save(enrichedGame)
     }
 
-    // ========================================================================
-    // 3. UTILITIES
-    // ========================================================================
+    private fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
+        if (fetchedGames.isEmpty()) return emptyList()
+
+        val gameIds = fetchedGames.map { it.id }
+        val existingGames = gameRepository.findAllById(gameIds).associateBy { it.id }
+
+        val gamesToSave = fetchedGames.map { newGame ->
+            val existingGame = existingGames[newGame.id]
+            if (existingGame != null) {
+                newGame.categories.addAll(existingGame.categories)
+
+                if (existingGame.lastEnrichedAt != null) {
+                    newGame.description = existingGame.description ?: newGame.description
+                    newGame.developer = existingGame.developer ?: newGame.developer
+                    newGame.publisher = existingGame.publisher ?: newGame.publisher
+                    newGame.franchise = existingGame.franchise ?: newGame.franchise
+                    newGame.releaseDate = existingGame.releaseDate ?: newGame.releaseDate
+                    newGame.maturityRating = existingGame.maturityRating ?: newGame.maturityRating
+                    newGame.trailerUrl = existingGame.trailerUrl ?: newGame.trailerUrl
+
+                    // FIX: Safe Call (?.) ensures it compiles perfectly with Nullable Lists
+                    newGame.screenshots = existingGame.screenshots?.takeIf { it.isNotEmpty() } ?: newGame.screenshots
+                    newGame.genres = existingGame.genres?.takeIf { it.isNotEmpty() } ?: newGame.genres
+                    newGame.systemRequirements = existingGame.systemRequirements?.takeIf { it.isNotEmpty() } ?: newGame.systemRequirements
+                    newGame.otherStores = existingGame.otherStores?.takeIf { it.isNotEmpty() } ?: newGame.otherStores
+
+                    newGame.lastEnrichedAt = existingGame.lastEnrichedAt
+                }
+            }
+            newGame
+        }
+
+        return gameRepository.saveAll(gamesToSave)
+    }
 
     override fun cleanSteamHtml(html: String?): String? {
         if (html.isNullOrBlank()) return html
@@ -296,14 +282,11 @@ class GameServiceImpl(
     private fun extractSpecs(html: String, type: RequirementType): List<SystemRequirement> {
         val specs = mutableListOf<SystemRequirement>()
 
-        // Your exact regex pattern from Android!
         val pattern = Regex("<strong>(.*?):?</strong>\\s*(.*?)(?:<br>|</li>|$)", RegexOption.IGNORE_CASE)
         val matches = pattern.findAll(html)
 
         matches.forEach { matchResult ->
             val (key, value) = matchResult.destructured
-
-            // We use our cleanSteamHtml utility here instead of Android's Html.fromHtml
             val cleanKey = cleanSteamHtml(key)?.replace("*", "")?.trim()?.removeSuffix(":") ?: ""
             val cleanValue = cleanSteamHtml(value)?.trim() ?: ""
 
@@ -312,7 +295,6 @@ class GameServiceImpl(
             }
         }
 
-        // Fallback for plain text formats
         if (specs.isEmpty() && html.isNotBlank()) {
             val cleanHtml = cleanSteamHtml(html)?.trim() ?: ""
             if (cleanHtml.isNotEmpty()) {

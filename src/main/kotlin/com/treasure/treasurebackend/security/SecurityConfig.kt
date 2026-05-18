@@ -1,5 +1,6 @@
 package com.treasure.treasurebackend.security
 
+import jakarta.servlet.DispatcherType
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
@@ -36,6 +37,7 @@ class SecurityConfig(
                     "/swagger-ui/**",        // The HTML pages and CSS
                     "/swagger-ui.html"       // The root HTML page
                 ).permitAll()
+                auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 // Require Admin privileges to see metrics, heapdumps, or detailed health
                 auth.requestMatchers("/actuator/**").hasAuthority("admin:view_stats")
 

@@ -55,8 +55,14 @@ dependencies {
     // Source: https://mvnrepository.com/artifact/com.bucket4j/bucket4j-core
     implementation("com.bucket4j:bucket4j-core:8.7.0")
     implementation("com.bucket4j:bucket4j-redis:8.7.0")
+    // Source: https://mvnrepository.com/artifact/org.springframework.retry/spring-retry
+    implementation("org.springframework.retry:spring-retry:2.0.12")
+// Source: https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-dependencies
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.0.6"))
+    // Source: https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-aop
+    implementation("org.springframework.boot:spring-boot-starter-aspectj")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
 }
-
 kotlin {
     compilerOptions {
         freeCompilerArgs.addAll("-Xjsr305=strict", "-Xannotation-default-target=param-property")

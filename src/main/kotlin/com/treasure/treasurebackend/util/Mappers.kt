@@ -1,13 +1,12 @@
 package com.treasure.treasurebackend.util
 
-
 import com.treasure.treasurebackend.dto.IgdbGameDto
 import com.treasure.treasurebackend.dto.itadResponseDto.ItadDealItemDto
 import com.treasure.treasurebackend.dto.itadResponseDto.ItadSearchItemDto
 import com.treasure.treasurebackend.entity.GameEntity
 
 // 1. ITAD Deals Mapper
-fun ItadDealItemDto.toEntity(categoryName: String): GameEntity {
+fun ItadDealItemDto.toEntity(categoryName: DealCategory): GameEntity {
     return GameEntity(
         id = this.id,
         title = this.title,
@@ -29,11 +28,11 @@ fun ItadDealItemDto.toEntity(categoryName: String): GameEntity {
         trailerUrl = null,
         screenshots = null,
         genres = null,
-        // FIX: mapNotNull prevents the List<String?> error!
         platforms = this.deal.platforms?.mapNotNull { it.name },
         systemRequirements = null,
         otherStores = null,
-        category = categoryName
+        // Wrap the single category in a Set
+        categories = mutableSetOf(categoryName)
     )
 }
 
@@ -63,12 +62,13 @@ fun ItadSearchItemDto.toEntity(): GameEntity {
         platforms = null,
         systemRequirements = null,
         otherStores = null,
-        category = "SEARCH"
+        // Hardcode the SEARCH tag into a Set
+        categories = mutableSetOf(DealCategory.SEARCH),
     )
 }
 
 // 3. IGDB Mapper
-fun IgdbGameDto.toEntity(categoryName: String): GameEntity {
+fun IgdbGameDto.toEntity(categoryName: DealCategory): GameEntity {
     val steamId = this.externalGames?.find { it.category == 1 }?.uid
 
     val thumbnailUrl = this.cover?.imageId?.let { "https://images.igdb.com/igdb/image/upload/t_cover_big/$it.jpg" }
@@ -100,6 +100,7 @@ fun IgdbGameDto.toEntity(categoryName: String): GameEntity {
         platforms = this.platforms?.mapNotNull { it.name },
         systemRequirements = null,
         otherStores = null,
-        category = categoryName
+        // Wrap the single category in a Set
+        categories = mutableSetOf(categoryName),
     )
 }
