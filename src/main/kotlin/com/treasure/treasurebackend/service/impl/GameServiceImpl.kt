@@ -174,7 +174,12 @@ class GameServiceImpl(
         val game = gameRepository.findById(gameId)
             .orElseThrow { RuntimeException("Game ID $gameId not found in database") }
 
-        if (game.lastEnrichedAt != null) return@coroutineScope game
+        // THE FIX: Strict Cache Validation
+        // Only return the cached game if we ACTUALLY got the Steam description last time.
+        // If it's null, the previous enrichment failed, so we must try again!
+        if (game.lastEnrichedAt != null && !game.description.isNullOrBlank()) {
+            return@coroutineScope game
+        }
 
         val isAnticipated = game.categories.contains(DealCategory.MOST_ANTICIPATED)
 
@@ -186,6 +191,7 @@ class GameServiceImpl(
                 val response = steamClient.getExtraData(game.id)
                 steamResponse = response[game.id]?.data
             } catch (e: Exception) {
+                logger.error("Failed to fetch Anticipated Steam Data for ID: ${game.id}", e)
             }
         } else {
             val infoResponse = itadClient.getInfo("IN", gameId)
@@ -196,15 +202,21 @@ class GameServiceImpl(
                     try {
                         steamClient.getExtraData(steamAppId)
                     } catch (e: Exception) {
+                        // Stop silently swallowing errors!
+                        logger.error("Steam API Request failed for App ID: $steamAppId", e)
                         null
                     }
-                } else null
+                } else {
+                    logger.warn("ITAD returned a null Steam App ID for Game ID: $gameId")
+                    null
+                }
             }
 
             val itadOverviewJob = async(Dispatchers.IO) {
                 try {
                     itadClient.getPriceOverview("IN", "61,35,16", listOf(gameId))
                 } catch (e: Exception) {
+                    logger.error("ITAD Overview Request failed for Game ID: $gameId", e)
                     null
                 }
             }
@@ -243,7 +255,13 @@ class GameServiceImpl(
             genres = steamResponse?.genres?.mapNotNull { it.description } ?: game.genres,
             systemRequirements = reqs.ifEmpty { game.systemRequirements },
             otherStores = deals.ifEmpty { game.otherStores },
-            lastEnrichedAt = Instant.now()
+            currentPrice = overviewResponse?.current?.price?.amount ?: game.currentPrice,
+            originalPrice = overviewResponse?.current?.regular?.amount ?: game.originalPrice,
+            discountPercent = overviewResponse?.current?.cut ?: game.discountPercent,
+            primaryStore = overviewResponse?.current?.shop?.name ?: game.primaryStore,
+
+            // THE FIX: Only stamp the time if we actually succeeded in getting data!
+            lastEnrichedAt = if (steamResponse != null) Instant.now() else game.lastEnrichedAt
         )
 
         return@coroutineScope gameRepository.save(enrichedGame)
