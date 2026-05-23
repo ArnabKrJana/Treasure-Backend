@@ -13,7 +13,7 @@ data class SteamGameDataDto(
     @JsonProperty("name") val name: String,
     @JsonProperty("detailed_description") val descriptionHtml: String?,
     @JsonProperty("short_description") val shortDescription: String?,
-    @JsonProperty("required_age") val requiredAge: Int?,
+    @JsonProperty("required_age") val requiredAge: String?,
     @JsonProperty("developers") val developers: List<String>?,
     @JsonProperty("publishers") val publishers: List<String>?,
 

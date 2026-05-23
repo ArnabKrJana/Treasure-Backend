@@ -1,21 +1,21 @@
 services:
   # ⚙️ Spring Boot Backend (For when you fully Dockerize the app later)
-#  app:
-#    build: .
-#    container_name: treasure-backend-app
-#    ports:
-#      - "8080:8080"
-#    environment:
-#      - SPRING_PROFILES_ACTIVE=dev
-#      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
-#      - SPRING_DATA_REDIS_HOST=redis
-#      - SPRING_DATA_REDIS_PORT=6379
-#      - TZ=Asia/Kolkata
-#    depends_on:
-#      postgres:
-#        condition: service_healthy # App waits until Postgres is ready
-#      redis:
-#        condition: service_healthy # App waits until Redis is ready
+  #  app:
+  #    build: .
+  #    container_name: treasure-backend-app
+  #    ports:
+  #      - "8080:8080"
+  #    environment:
+  #      - SPRING_PROFILES_ACTIVE=dev
+  #      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
+  #      - SPRING_DATA_REDIS_HOST=redis
+  #      - SPRING_DATA_REDIS_PORT=6379
+  #      - TZ=Asia/Kolkata
+  #    depends_on:
+  #      postgres:
+  #        condition: service_healthy
+  #      redis:
+  #        condition: service_healthy
 
   # PostgreSQL Database
   postgres:
@@ -49,23 +49,27 @@ services:
     volumes:
       - redis_treasure_vol:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"] # Pings Redis. If it replies "PONG", it's healthy.
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
+
   # RabbitMQ Message Broker
   rabbitmq:
-    image: rabbitmq:3.13-management
+    image: rabbitmq:management-alpine
     container_name: treasure-rabbitmq
     restart: always
     ports:
-      - "5672:5672"   # AMQP protocol port
-      - "15672:15672" # Management UI port (http://localhost:15672)
+      - "5672:5672"
+      - "15672:15672"
     environment:
       - RABBITMQ_DEFAULT_USER=myuser
       - RABBITMQ_DEFAULT_PASS=secret
+    volumes:
+      - rabbitmq_treasure_vol:/var/lib/rabbitmq
 
 # Persistent Volumes
 volumes:
   postgres_treasure_vol:
   redis_treasure_vol:
+  rabbitmq_treasure_vol:

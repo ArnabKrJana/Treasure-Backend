@@ -24,16 +24,22 @@ interface ItadApiClient {
         @RequestParam("id") gameId: String
     ): ItadGameInfoDto
 
+    //    @PostExchange("/games/overview/v2")
+//    fun getPriceOverview(
+//        @RequestParam("country") country: String,
+//        @RequestParam("shops") shops: List<Int>,
+//        @RequestBody gameIds: List<String>
+//    ): ItadOverviewPriceDto
     @PostExchange("/games/overview/v2")
     fun getPriceOverview(
         @RequestParam("country") country: String,
-        @RequestParam("shops") shops: List<Int>,
+        @RequestParam("shops") shops: String,
         @RequestBody gameIds: List<String>
-    ): ItadOverviewResponseDto
+    ): List<ItadOverviewPriceDto>
 
     @GetExchange("/games/search/v1")
     fun searchGames(
         @RequestParam("title") query: String,
-        @RequestParam("limit") limit: Int = 20
+//        @RequestParam("limit") limit: Int = 20
     ): List<ItadSearchItemDto>
 }

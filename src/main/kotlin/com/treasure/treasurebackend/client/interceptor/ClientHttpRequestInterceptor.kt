@@ -6,7 +6,7 @@ import org.springframework.http.client.ClientHttpRequestExecution
 import org.springframework.http.client.ClientHttpRequestInterceptor
 import org.springframework.http.client.ClientHttpResponse
 import org.springframework.stereotype.Component
-import org.springframework.web.util.UriComponentsBuilder
+import java.net.URI
 
 @Component
 class ItadAuthInterceptor(
@@ -18,15 +18,14 @@ class ItadAuthInterceptor(
         body: ByteArray,
         execution: ClientHttpRequestExecution
     ): ClientHttpResponse {
-        // Append the API key to every outgoing request automatically
-        val modifiedUri = UriComponentsBuilder.fromUri(request.uri)
-            .queryParam("key", apiKey)
-            .build()
-            .toUri()
 
-        // Create a new request with the modified URI
+        // Prevent Spring from double-encoding spaces (%20 -> %2520)
+        val originalUri = request.uri.toString()
+        val appendChar = if (originalUri.contains("?")) "&" else "?"
+        val safeUri = URI.create("$originalUri${appendChar}key=$apiKey")
+
         val modifiedRequest = object : HttpRequest by request {
-            override fun getURI() = modifiedUri
+            override fun getURI() = safeUri
         }
 
         return execution.execute(modifiedRequest, body)

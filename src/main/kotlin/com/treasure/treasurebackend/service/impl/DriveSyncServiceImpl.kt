@@ -69,10 +69,11 @@ class DriveSyncServiceImpl(
         }
 
     override suspend fun processSingleSyncTask(logId: Long) = withContext(Dispatchers.IO) {
-        val task = driveSyncLogRepository.findById(logId).orElse(null) ?: return@withContext
+        val task = driveSyncLogRepository.findWithUserById(logId) ?: return@withContext
         if (task.status != SyncStatus.PENDING) return@withContext
 
         try {
+            // This will no longer crash because the User was already fetched!
             val refreshToken = task.user.googleRefreshToken
                 ?: throw Exception("User revoked Drive access or token is missing.")
 

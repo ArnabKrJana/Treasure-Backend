@@ -16,6 +16,7 @@ import com.treasure.treasurebackend.util.toEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
@@ -37,6 +38,7 @@ class GameServiceImpl(
     private val gameRepository: GameRepository,
     private val redisTemplate: StringRedisTemplate
 ) : GameService {
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     @Retryable(
         retryFor = [RestClientException::class, SocketException::class],
@@ -144,7 +146,6 @@ class GameServiceImpl(
             freshCount
         }
 
-        // FIX: Pass the Enum, not the String
         val fetchedEntities = igdbGames.map { it.toEntity(DealCategory.MOST_ANTICIPATED) }
         val savedEntities = mergeAndSaveGames(fetchedEntities)
 
@@ -152,11 +153,21 @@ class GameServiceImpl(
     }
 
     override suspend fun searchGames(query: String): List<GameEntity> {
-        val results = itadClient.searchGames(query, 20)
+        try {
+            // 🔥 FIX: We ONLY pass the query now. NO limit parameter!
+            val results = itadClient.searchGames(query)
 
-        // FIX: Mappers.kt expects 0 arguments for Search
-        val fetchedEntities = results.map { it.toEntity() }
-        return mergeAndSaveGames(fetchedEntities)
+            if (results.isEmpty()) {
+                return emptyList()
+            }
+
+            val fetchedEntities = results.map { it.toEntity() }
+            return mergeAndSaveGames(fetchedEntities)
+
+        } catch (e: Exception) {
+            logger.error("Error searching games for query: $query", e)
+            return emptyList()
+        }
     }
 
     override suspend fun getEnrichedGameDetails(gameId: String): GameEntity = coroutineScope {
@@ -174,23 +185,32 @@ class GameServiceImpl(
             try {
                 val response = steamClient.getExtraData(game.id)
                 steamResponse = response[game.id]?.data
-            } catch (e: Exception) {}
+            } catch (e: Exception) {
+            }
         } else {
             val infoResponse = itadClient.getInfo("IN", gameId)
             val steamAppId = infoResponse.steamAppId?.toString()
 
             val steamJob = async(Dispatchers.IO) {
                 if (steamAppId != null) {
-                    try { steamClient.getExtraData(steamAppId) } catch (e: Exception) { null }
+                    try {
+                        steamClient.getExtraData(steamAppId)
+                    } catch (e: Exception) {
+                        null
+                    }
                 } else null
             }
 
             val itadOverviewJob = async(Dispatchers.IO) {
-                try { itadClient.getPriceOverview("IN", listOf(61, 35, 16), listOf(gameId)) } catch (e: Exception) { null }
+                try {
+                    itadClient.getPriceOverview("IN", "61,35,16", listOf(gameId))
+                } catch (e: Exception) {
+                    null
+                }
             }
 
             steamResponse = steamJob.await()?.get(steamAppId)?.data
-            overviewResponse = itadOverviewJob.await()?.prices?.firstOrNull { it.id == gameId }
+            overviewResponse = itadOverviewJob.await()?.firstOrNull { it.id == gameId }
         }
 
         val reqs = parseRequirements(
@@ -203,6 +223,8 @@ class GameServiceImpl(
             deals.add(StoreDeal(deal.shop.name, deal.url ?: "", deal.regular.amount, deal.price.amount))
         }
 
+        val firstMovie = steamResponse?.movies?.firstOrNull()
+
         val enrichedGame = game.copy(
             description = steamResponse?.shortDescription?.let { cleanSteamHtml(it) } ?: game.description,
             developer = steamResponse?.developers?.firstOrNull() ?: game.developer,
@@ -210,7 +232,13 @@ class GameServiceImpl(
             franchise = null,
             releaseDate = steamResponse?.releaseDate?.date ?: game.releaseDate,
             maturityRating = steamResponse?.requiredAge?.toString() ?: game.maturityRating,
-            trailerUrl = steamResponse?.movies?.firstOrNull()?.mp4?.hd ?: game.trailerUrl,
+            trailerUrl =
+                firstMovie?.hlsUrl
+                    ?: firstMovie?.dashUrl
+                    ?: firstMovie?.mp4?.hd
+                    ?: firstMovie?.mp4?.sd
+                    ?: firstMovie?.webm?.hd
+                    ?: firstMovie?.webm?.sd,
             screenshots = steamResponse?.screenshots?.mapNotNull { it.full } ?: game.screenshots,
             genres = steamResponse?.genres?.mapNotNull { it.description } ?: game.genres,
             systemRequirements = reqs.ifEmpty { game.systemRequirements },
@@ -240,11 +268,10 @@ class GameServiceImpl(
                     newGame.releaseDate = existingGame.releaseDate ?: newGame.releaseDate
                     newGame.maturityRating = existingGame.maturityRating ?: newGame.maturityRating
                     newGame.trailerUrl = existingGame.trailerUrl ?: newGame.trailerUrl
-
-                    // FIX: Safe Call (?.) ensures it compiles perfectly with Nullable Lists
                     newGame.screenshots = existingGame.screenshots?.takeIf { it.isNotEmpty() } ?: newGame.screenshots
                     newGame.genres = existingGame.genres?.takeIf { it.isNotEmpty() } ?: newGame.genres
-                    newGame.systemRequirements = existingGame.systemRequirements?.takeIf { it.isNotEmpty() } ?: newGame.systemRequirements
+                    newGame.systemRequirements =
+                        existingGame.systemRequirements?.takeIf { it.isNotEmpty() } ?: newGame.systemRequirements
                     newGame.otherStores = existingGame.otherStores?.takeIf { it.isNotEmpty() } ?: newGame.otherStores
 
                     newGame.lastEnrichedAt = existingGame.lastEnrichedAt

@@ -53,7 +53,7 @@ class GameSyncJob(
                         gameService.getItadDealsPaged(category, 0, 40)
                     }
                     // Wait to respect API limits
-                  delay(500.milliseconds)
+                    delay(500.milliseconds)
                 } catch (e: Exception) {
                     logger.error("Failed to pre-warm category: $category", e)
                 }
@@ -74,13 +74,15 @@ class GameSyncJob(
             chunks.forEach { chunk ->
                 launch(Dispatchers.IO) {
                     try {
-                        val response = itadClient.getPriceOverview("IN", listOf(61,35,16), chunk)
-                        response.prices?.forEach { priceItem ->
+                        // Inside executeTier4WishlistPriceEngine
+                        val response = itadClient.getPriceOverview("IN", "61,35,16", chunk)
+
+                        response.forEach { priceItem ->
                             val currentPrice = priceItem.current?.price?.amount
                             val originalPrice = priceItem.current?.regular?.amount
                             val priceJson = """{"current": $currentPrice, "original": $originalPrice}"""
-
-                            redisTemplate.opsForValue().set("wishlist:price:${priceItem.id}", priceJson, 4, TimeUnit.HOURS)
+                            redisTemplate.opsForValue()
+                                .set("wishlist:price:${priceItem.id}", priceJson, 4, TimeUnit.HOURS)
                         }
                     } catch (e: Exception) {
                         logger.error("Failed to fetch wishlist prices for chunk", e)
