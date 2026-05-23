@@ -1,10 +1,10 @@
 package com.treasure.treasurebackend.service.impl
 
-
 import com.google.api.client.googleapis.auth.oauth2.GoogleRefreshTokenRequest
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.treasure.treasurebackend.client.GoogleDriveApiClient
+import com.treasure.treasurebackend.config.RabbitMqConfig
 import com.treasure.treasurebackend.dto.DriveSyncItemDto
 import com.treasure.treasurebackend.dto.DriveSyncStatusResponse
 import com.treasure.treasurebackend.entity.DriveSyncLog
@@ -15,6 +15,7 @@ import com.treasure.treasurebackend.service.DriveSyncService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
@@ -23,6 +24,7 @@ import org.springframework.web.client.RestClient
 class DriveSyncServiceImpl(
     private val driveSyncLogRepository: DriveSyncLogRepository,
     private val googleDriveClient: GoogleDriveApiClient,
+    private val rabbitTemplate: RabbitTemplate, // INJECTED
     restClientBuilder: RestClient.Builder,
     @Value("\${google.client-id}") private val googleClientId: String,
     @Value("\${google.client-secret}") private val googleClientSecret: String
@@ -44,14 +46,19 @@ class DriveSyncServiceImpl(
                 )
             }
 
-            driveSyncLogRepository.saveAll(logsToSave)
+            val savedLogs = driveSyncLogRepository.saveAll(logsToSave)
+
+            // THE PRODUCER: Instantly publish the DB IDs to the Exchange
+            savedLogs.forEach { log ->
+                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, RabbitMqConfig.ROUTING_KEY, log.id)
+            }
+
             return@withContext "Successfully queued ${items.size} images for Google Drive upload."
         }
 
     override suspend fun checkSyncStatus(userId: Long, gameIds: List<String>): List<DriveSyncStatusResponse> =
         withContext(Dispatchers.IO) {
             val logs = driveSyncLogRepository.findByUserIdAndGameIdIn(userId, gameIds)
-
             return@withContext logs.map { log ->
                 DriveSyncStatusResponse(
                     gameId = log.gameId,
@@ -61,58 +68,57 @@ class DriveSyncServiceImpl(
             }
         }
 
-    override suspend fun processPendingSyncQueue() = withContext(Dispatchers.IO) {
-        val pendingTasks = driveSyncLogRepository.findTop15ByStatusOrderByCreatedAtAsc(SyncStatus.PENDING)
+    override suspend fun processSingleSyncTask(logId: Long) = withContext(Dispatchers.IO) {
+        val task = driveSyncLogRepository.findById(logId).orElse(null) ?: return@withContext
+        if (task.status != SyncStatus.PENDING) return@withContext
 
-        if (pendingTasks.isEmpty()) return@withContext
+        try {
+            val refreshToken = task.user.googleRefreshToken
+                ?: throw Exception("User revoked Drive access or token is missing.")
 
-        for (task in pendingTasks) {
-            try {
-                // 1. Fetch fresh Access Token
-                val refreshToken = task.user.googleRefreshToken
-                    ?: throw Exception("User revoked Drive access or token is missing.")
+            val tokenResponse = GoogleRefreshTokenRequest(
+                NetHttpTransport(),
+                GsonFactory.getDefaultInstance(),
+                refreshToken,
+                googleClientId,
+                googleClientSecret
+            ).execute()
 
-                val tokenResponse = GoogleRefreshTokenRequest(
-                    NetHttpTransport(),
-                    GsonFactory.getDefaultInstance(),
-                    refreshToken,
-                    googleClientId,
-                    googleClientSecret
-                ).execute()
+            val activeAccessToken = tokenResponse.accessToken
 
-                val activeAccessToken = tokenResponse.accessToken
+            val imageBytes = dynamicImageClient.get()
+                .uri(task.imageUrl)
+                .retrieve()
+                .body(ByteArray::class.java)
+                ?: throw Exception("Failed to download image from source URL.")
 
-                // 2. Download Image (Using standard RestClient since URLs vary)
-                val imageBytes = dynamicImageClient.get()
-                    .uri(task.imageUrl)
-                    .retrieve()
-                    .body(ByteArray::class.java)
-                    ?: throw Exception("Failed to download image from source URL.")
+            val uploadResponse = googleDriveClient.uploadImage(
+                authHeader = "Bearer $activeAccessToken",
+                contentType = "image/jpeg",
+                imageBytes = imageBytes
+            )
 
-                // 3. Upload to Google Drive via API Interface
-                val uploadResponse = googleDriveClient.uploadImage(
-                    authHeader = "Bearer $activeAccessToken",
-                    contentType = "image/jpeg",
-                    imageBytes = imageBytes
-                )
-
-                if (uploadResponse.statusCode.is2xxSuccessful) {
-                    task.status = SyncStatus.SUCCESS
-                } else {
-                    throw Exception("Google Drive API failed: ${uploadResponse.statusCode}")
-                }
-
-            } catch (e: Exception) {
-                logger.error("Failed to sync image for GameID ${task.gameId}", e)
-                task.status = SyncStatus.FAILED
-                task.errorMessage = e.message?.take(250)
+            if (uploadResponse.statusCode.is2xxSuccessful) {
+                task.status = SyncStatus.SUCCESS
+                driveSyncLogRepository.save(task)
+            } else {
+                throw Exception("Google Drive API failed: ${uploadResponse.statusCode}")
             }
+
+        } catch (e: Exception) {
+            // CRITICAL: We MUST throw the exception here!
+            // If we swallow it, RabbitMQ assumes success and deletes the message.
+            // By throwing it, Spring AMQP catches it and triggers the 2s -> 4s Backoff logic.
+            logger.error("Failed to sync image for GameID ${task.gameId}. Triggering Retry/DLQ.", e)
+            task.errorMessage = e.message?.take(250)
+            driveSyncLogRepository.save(task)
+            throw e
         }
-
-        // Save statuses
-        driveSyncLogRepository.saveAll(pendingTasks)
-
-        return@withContext
     }
 
+    override suspend fun markTaskAsFailed(logId: Long) = withContext(Dispatchers.IO) {
+        val task = driveSyncLogRepository.findById(logId).orElse(null) ?: return@withContext
+        task.status = SyncStatus.FAILED
+        driveSyncLogRepository.save(task)
+    }
 }

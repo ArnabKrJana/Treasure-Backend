@@ -53,6 +53,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+  # RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: treasure-rabbitmq
+    restart: always
+    ports:
+      - "5672:5672"   # AMQP protocol port
+      - "15672:15672" # Management UI port (http://localhost:15672)
+    environment:
+      - RABBITMQ_DEFAULT_USER=myuser
+      - RABBITMQ_DEFAULT_PASS=secret
 
 # Persistent Volumes
 volumes:

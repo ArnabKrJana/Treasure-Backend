@@ -9,6 +9,18 @@ spring:
   threads:
     virtual:
       enabled: true
+  # rabbitMQ Exponential Backoff Config
+  rabbitmq:
+    host: localhost
+    username: myuser
+    password: secret
+    listener:
+      simple:
+        retry:
+          enabled: true
+          initial-interval: 2000 # Wait 2 seconds before the first retry
+          max-attempts: 3        # Give up after 3 total attempts
+          multiplier: 2.0        # Double the wait time on each subsequent retry (2s -> 4s)
 # Common configurations
 jwt:
   secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
