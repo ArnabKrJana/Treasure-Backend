@@ -2,6 +2,9 @@ server:
   servlet:
     context-path: /api/v1
 spring:
+  jackson:
+    deserialization:
+      accept-empty-array-as-null-object: true
   application:
     name: Treasure-Backend
   profiles:

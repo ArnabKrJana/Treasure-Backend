@@ -35,7 +35,7 @@ interface ItadApiClient {
         @RequestParam("country") country: String,
         @RequestParam("shops") shops: String,
         @RequestBody gameIds: List<String>
-    ): List<ItadOverviewPriceDto>
+    ): ItadOverviewResponseDto
 
     @GetExchange("/games/search/v1")
     fun searchGames(

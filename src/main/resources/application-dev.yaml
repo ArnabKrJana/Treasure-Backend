@@ -1,4 +1,7 @@
 spring:
+  jackson:
+    deserialization:
+      accept-empty-array-as-null-object: true
   datasource:
     url: jdbc:postgresql://localhost:5432/treasure_db
     username: postgres
@@ -11,7 +14,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update # Automatically creates/updates Postgres tables based on Kotlin models
+      ddl-auto: validate # Automatically creates/updates Postgres tables based on Kotlin models
     show-sql: true # Prints SQL queries in the IDE console
     properties:
       hibernate:

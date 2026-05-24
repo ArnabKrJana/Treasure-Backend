@@ -222,7 +222,7 @@ class GameServiceImpl(
             }
 
             steamResponse = steamJob.await()?.get(steamAppId)?.data
-            overviewResponse = itadOverviewJob.await()?.firstOrNull { it.id == gameId }
+            overviewResponse = itadOverviewJob.await()?.prices?.firstOrNull { it.id == gameId }
         }
 
         val reqs = parseRequirements(
