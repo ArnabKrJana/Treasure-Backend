@@ -35,7 +35,6 @@ class WishlistItem(
 
     override fun hashCode(): Int = javaClass.hashCode()
 
-
     override fun toString(): String {
         return "WishlistItem(id=$id, gameId='$gameId')"
     }

@@ -1,6 +1,5 @@
 package com.treasure.treasurebackend.controller
 
-
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.service.WishlistItemService
 import io.swagger.v3.oas.annotations.Parameter
@@ -14,10 +13,18 @@ class WishlistController(
     private val wishlistService: WishlistItemService
 ) {
 
+    @GetMapping
+    suspend fun getMyWishlist(
+        @Parameter(hidden = true) @AuthenticationPrincipal principal: User
+    ): ResponseEntity<List<String>> {
+        val gameIds = wishlistService.getWishlistGames(principal)
+        return ResponseEntity.ok(gameIds)
+    }
+
     @PostMapping("/{gameId}")
     suspend fun toggleWishlist(
         @PathVariable gameId: String,
-       @Parameter(hidden = true) @AuthenticationPrincipal principal: User
+        @Parameter(hidden = true) @AuthenticationPrincipal principal: User
     ): ResponseEntity<String> {
         // Handoff to Service
         val resultMessage = wishlistService.toggleWishlist(principal.id, gameId)

@@ -1,10 +1,10 @@
 package com.treasure.treasurebackend.service.impl
 
+import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.entity.WishlistItem
 import com.treasure.treasurebackend.repository.UserRepository
 import com.treasure.treasurebackend.repository.WishlistItemRepository
 import com.treasure.treasurebackend.service.WishlistItemService
-
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -16,6 +16,11 @@ class WishlistServiceImpl(
     private val userRepository: UserRepository,
     private val redisTemplate: StringRedisTemplate
 ) : WishlistItemService {
+
+    override suspend fun getWishlistGames(user: User): List<String> = withContext(Dispatchers.IO) {
+        // Returns just the list of Game IDs the user has liked
+        return@withContext wishlistRepository.findGameIdsByUserId(user.id)
+    }
 
     override suspend fun toggleWishlist(userId: Long, gameId: String): String = withContext(Dispatchers.IO) {
         // 1. Check if the game is already in this user's wishlist
