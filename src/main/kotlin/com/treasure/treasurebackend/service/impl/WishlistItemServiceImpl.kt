@@ -1,7 +1,9 @@
 package com.treasure.treasurebackend.service.impl
 
+import com.treasure.treasurebackend.entity.GameEntity
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.entity.WishlistItem
+import com.treasure.treasurebackend.repository.GameRepository
 import com.treasure.treasurebackend.repository.UserRepository
 import com.treasure.treasurebackend.repository.WishlistItemRepository
 import com.treasure.treasurebackend.service.WishlistItemService
@@ -14,7 +16,8 @@ import org.springframework.stereotype.Service
 class WishlistServiceImpl(
     private val wishlistRepository: WishlistItemRepository,
     private val userRepository: UserRepository,
-    private val redisTemplate: StringRedisTemplate
+    private val redisTemplate: StringRedisTemplate,
+    private val gameRepository: GameRepository
 ) : WishlistItemService {
 
     override suspend fun getWishlistGames(user: User): List<String> = withContext(Dispatchers.IO) {
@@ -55,4 +58,19 @@ class WishlistServiceImpl(
 
         return@withContext priceMap
     }
+
+    override suspend fun getDetailedWishlist(userId: Long): List<GameEntity> = withContext(Dispatchers.IO) {
+        // 1. Get the list of IDs from the wishlist table
+        val gameIds = wishlistRepository.findGameIdsByUserId(userId)
+
+        if (gameIds.isEmpty()) {
+            return@withContext emptyList()
+        }
+
+        // 2. Fetch the full Game Entities directly from Postgres!
+        // Thanks to your Tier 3 GC, these are guaranteed to be here.
+        return@withContext gameRepository.findAllById(gameIds)
+    }
+
+
 }
