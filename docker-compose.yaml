@@ -1,60 +1,243 @@
+#services:
+#  # ⚙️ Spring Boot Backend (For when you fully Dockerize the app later)
+#  #  app:
+#  #    build: .
+#  #    container_name: treasure-backend-app
+#  #    ports:
+#  #      - "8080:8080"
+#  #    environment:
+#  #      - SPRING_PROFILES_ACTIVE=dev
+#  #      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
+#  #      - SPRING_DATA_REDIS_HOST=redis
+#  #      - SPRING_DATA_REDIS_PORT=6379
+#  #      - TZ=Asia/Kolkata
+#  #    depends_on:
+#  #      postgres:
+#  #        condition: service_healthy
+#  #      redis:
+#  #        condition: service_healthy
+#
+#  # PostgreSQL Database
+#  postgres:
+#    image: postgres:latest
+#    container_name: treasure-postgres
+#    restart: always
+#    environment:
+#      - POSTGRES_DB=treasure_db
+#      - POSTGRES_USER=postgres
+#      - POSTGRES_PASSWORD=password
+#      - TZ=Asia/Kolkata
+#    ports:
+#      - "5432:5432"
+#    volumes:
+#      - postgres_treasure_vol:/var/lib/postgresql
+#    healthcheck:
+#      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
+#      interval: 5s
+#      timeout: 5s
+#      retries: 5
+#
+#  # Redis Cache
+#  redis:
+#    image: redis:latest
+#    container_name: treasure-redis
+#    restart: always
+#    environment:
+#      - TZ=Asia/Kolkata
+#    ports:
+#      - "6379:6379"
+#    volumes:
+#      - redis_treasure_vol:/data
+#    healthcheck:
+#      test: ["CMD", "redis-cli", "ping"]
+#      interval: 5s
+#      timeout: 5s
+#      retries: 5
+#
+#  # RabbitMQ Message Broker
+#  rabbitmq:
+#    image: rabbitmq:management-alpine
+#    container_name: treasure-rabbitmq
+#    restart: always
+#    ports:
+#      - "5672:5672"
+#      - "15672:15672"
+#    environment:
+#      - RABBITMQ_DEFAULT_USER=myuser
+#      - RABBITMQ_DEFAULT_PASS=secret
+#    volumes:
+#      - rabbitmq_treasure_vol:/var/lib/rabbitmq
+#
+## Persistent Volumes
+#volumes:
+#  postgres_treasure_vol:
+#  redis_treasure_vol:
+#  rabbitmq_treasure_vol:
+
+#version: '3.8'
+#
+#services:
+#  # ⚙️ Spring Boot Backend Application
+#  app:
+#    build: .
+#    container_name: treasure-backend-app
+#    restart: always
+#    ports:
+#      - "8080:8080"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=prod # Switch to production configs
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db
+#      - SPRING_DATASOURCE_USERNAME=postgres
+#      - SPRING_DATASOURCE_PASSWORD=password
+#      - SPRING_DATA_REDIS_HOST=redis
+#      - SPRING_DATA_REDIS_PORT=6379
+#      - SPRING_RABBITMQ_HOST=rabbitmq
+#      - SPRING_RABBITMQ_USERNAME=myuser
+#      - SPRING_RABBITMQ_PASSWORD=secret
+#      # Secure injection loops matching your application configuration
+#      - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
+#      - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
+#      - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
+#      - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
+#      - ITAD_API_KEY=${ITAD_API_KEY}
+#      - SUPER_ADMIN_USER_ID=${SUPER_ADMIN_USER_ID}
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#      redis:
+#        condition: service_healthy
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 350M # Strict container constraint capping Spring Boot
+#
+#  # 🐘 PostgreSQL Database
+#  postgres:
+#    image: postgres:latest
+#    container_name: treasure-postgres
+#    restart: always
+#    environment:
+#      - POSTGRES_DB=treasure_db
+#      - POSTGRES_USER=postgres
+#      - POSTGRES_PASSWORD=password
+#      - TZ=Asia/Kolkata
+#    ports:
+#      - "5432:5432"
+#    volumes:
+#      - postgres_treasure_vol:/var/lib/postgresql
+#    healthcheck:
+#      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 200M # Constrain Postgres shared buffers memory footprints
+#
+#  # 🛑 Redis Cache Engine
+#  redis:
+#    image: redis:latest
+#    container_name: treasure-redis
+#    restart: always
+#    ports:
+#      - "6379:6379"
+#    volumes:
+#      - redis_treasure_vol:/data
+#    healthcheck:
+#      test: ["CMD", "redis-cli", "ping"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 50M # Capped low since we only cache simple key-values strings
+#
+#  # 🐇 RabbitMQ Message Broker
+#  rabbitmq:
+#    image: rabbitmq:management-alpine
+#    container_name: treasure-rabbitmq
+#    restart: always
+#    ports:
+#      - "5672:5672"
+#      - "15672:15672"
+#    environment:
+#      - RABBITMQ_DEFAULT_USER=myuser
+#      - RABBITMQ_DEFAULT_PASS=secret
+#    volumes:
+#      - rabbitmq_treasure_vol:/var/lib/rabbitmq
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 250M # Constrained target threshold for the erlang VM heap allocation
+#
+#volumes:
+#  postgres_treasure_vol:
+#  redis_treasure_vol:
+#  rabbitmq_treasure_vol:
+
+
+
+
 services:
-  # ⚙️ Spring Boot Backend (For when you fully Dockerize the app later)
-  #  app:
-  #    build: .
-  #    container_name: treasure-backend-app
-  #    ports:
-  #      - "8080:8080"
-  #    environment:
-  #      - SPRING_PROFILES_ACTIVE=dev
-  #      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
-  #      - SPRING_DATA_REDIS_HOST=redis
-  #      - SPRING_DATA_REDIS_PORT=6379
-  #      - TZ=Asia/Kolkata
-  #    depends_on:
-  #      postgres:
-  #        condition: service_healthy
-  #      redis:
-  #        condition: service_healthy
-
-  # PostgreSQL Database
-  postgres:
-    image: postgres:latest
-    container_name: treasure-postgres
+  # ⚙️ Spring Boot Backend Application
+  app:
+    build: .
+    container_name: treasure-backend-app
     restart: always
-    environment:
-      - POSTGRES_DB=treasure_db
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-      - TZ=Asia/Kolkata
     ports:
-      - "5432:5432"
-    volumes:
-      - postgres_treasure_vol:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      # Pulling the Neon DB credentials directly from AWS Elastic Beanstalk
+      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL}
+      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME}
+      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
 
-  # Redis Cache
+      # Pointing to our local AWS containers for Cache and Messaging
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=myuser
+      - SPRING_RABBITMQ_PASSWORD=secret
+
+      # API Secrets pulled from AWS
+      - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
+      - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
+      - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
+      - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
+      - ITAD_API_KEY=${ITAD_API_KEY}
+      - SUPER_ADMIN_USER_ID=${SUPER_ADMIN_USER_ID}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 350M # Strict cap for the Java Virtual Machine
+
+  # 🛑 Redis Cache Engine (Remains on AWS)
   redis:
     image: redis:latest
     container_name: treasure-redis
     restart: always
-    environment:
-      - TZ=Asia/Kolkata
     ports:
       - "6379:6379"
     volumes:
       - redis_treasure_vol:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 50M # Redis needs almost no RAM for our use case
 
-  # RabbitMQ Message Broker
+  # 🐇 RabbitMQ Message Broker (Remains on AWS)
   rabbitmq:
     image: rabbitmq:management-alpine
     container_name: treasure-rabbitmq
@@ -67,9 +250,11 @@ services:
       - RABBITMQ_DEFAULT_PASS=secret
     volumes:
       - rabbitmq_treasure_vol:/var/lib/rabbitmq
+    deploy:
+      resources:
+        limits:
+          memory: 600M # Constrained for the Erlang VM
 
-# Persistent Volumes
 volumes:
-  postgres_treasure_vol:
   redis_treasure_vol:
   rabbitmq_treasure_vol:

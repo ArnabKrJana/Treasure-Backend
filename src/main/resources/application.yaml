@@ -8,30 +8,31 @@ spring:
   application:
     name: Treasure-Backend
   profiles:
-    active: dev  # Automatically boot into 'dev' mode
+    active: prod  # 🟢 Changed from dev to prod as requested
   threads:
     virtual:
       enabled: true
-  # rabbitMQ Exponential Backoff Config
+  # rabbitMQ Exponential Backoff Config with environment variable hooks
   rabbitmq:
-    host: localhost
-    username: myuser
-    password: secret
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    username: ${SPRING_RABBITMQ_USERNAME:myuser}
+    password: ${SPRING_RABBITMQ_PASSWORD:secret}
     listener:
       simple:
         retry:
           enabled: true
-          initial-interval: 2000 # Wait 2 seconds before the first retry
-          max-attempts: 3        # Give up after 3 total attempts
-          multiplier: 2.0        # Double the wait time on each subsequent retry (2s -> 4s)
-# Common configurations
+          initial-interval: 2000
+          max-attempts: 3
+          multiplier: 2.0
+
 jwt:
-  secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
-  access-token-expiration: 86400000 #900000 # 15 minutes in ms
-  refresh-token-expiration: 604800000 # 7 days in ms
-# Google OAuth2 Configuration
+  # Uses the environment variable if present, falls back to your dev key locally
+  secret-key: ${JWT_SECRET_KEY:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  access-token-expiration: 86400000
+  refresh-token-expiration: 604800000
+
+# External Third Party APIs (Perfectly structured for AWS environment variable injection)
 google:
-  # This is the Web Client ID from your Google Cloud Console (NOT the Android Client ID)
   client-id: ${GOOGLE_WEB_CLIENT_ID}
   client-secret: ${GOOGLE_WEB_CLIENT_SECRET}
 twitch:
@@ -41,17 +42,79 @@ itad:
   api-key: ${ITAD_API_KEY}
 control:
   super-admin-email: ${SUPER_ADMIN_USER_ID}
+
 rate-limit:
   capacity: 5
   refill: 2
+
 management:
   endpoints:
     web:
       exposure:
-        # Only expose health and metrics over the web in production
         include: "health, metrics"
   endpoint:
     health:
-      # Hide Postgres/Redis details from unauthenticated users
       show-details: when_authorized
       roles: "ADMIN"
+
+
+
+
+
+#server:
+#  servlet:
+#    context-path: /api/v1
+#spring:
+#  jackson:
+#    deserialization:
+#      accept-empty-array-as-null-object: true
+#  application:
+#    name: Treasure-Backend
+#  profiles:
+#    active: dev  # Automatically boot into 'dev' mode
+#  threads:
+#    virtual:
+#      enabled: true
+#  # rabbitMQ Exponential Backoff Config
+#  rabbitmq:
+#    host: localhost
+#    username: myuser
+#    password: secret
+#    listener:
+#      simple:
+#        retry:
+#          enabled: true
+#          initial-interval: 2000 # Wait 2 seconds before the first retry
+#          max-attempts: 3        # Give up after 3 total attempts
+#          multiplier: 2.0        # Double the wait time on each subsequent retry (2s -> 4s)
+## Common configurations
+#jwt:
+#  secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+#  access-token-expiration: 86400000 #900000 # 15 minutes in ms
+#  refresh-token-expiration: 604800000 # 7 days in ms
+## Google OAuth2 Configuration
+#google:
+#  # This is the Web Client ID from your Google Cloud Console (NOT the Android Client ID)
+#  client-id: ${GOOGLE_WEB_CLIENT_ID}
+#  client-secret: ${GOOGLE_WEB_CLIENT_SECRET}
+#twitch:
+#  client-id: ${IGDB_CLIENT_ID}
+#  client-secret: ${IGDB_CLIENT_SECRET}
+#itad:
+#  api-key: ${ITAD_API_KEY}
+#control:
+#  super-admin-email: ${SUPER_ADMIN_USER_ID}
+#rate-limit:
+#  capacity: 5
+#  refill: 2
+#management:
+#  endpoints:
+#    web:
+#      exposure:
+#        # Only expose health and metrics over the web in production
+#        include: "health, metrics"
+#  endpoint:
+#    health:
+#      # Hide Postgres/Redis details from unauthenticated users
+#      show-details: when_authorized
+#      roles: "ADMIN"

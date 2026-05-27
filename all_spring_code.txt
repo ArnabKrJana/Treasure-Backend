@@ -95,26 +95,120 @@ tasks.withType<Test> {
 FILE: docker-compose.yaml
 ========================================================================================================================
 
-services:
-  # ⚙️ Spring Boot Backend (For when you fully Dockerize the app later)
-  #  app:
-  #    build: .
-  #    container_name: treasure-backend-app
-  #    ports:
-  #      - "8080:8080"
-  #    environment:
-  #      - SPRING_PROFILES_ACTIVE=dev
-  #      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
-  #      - SPRING_DATA_REDIS_HOST=redis
-  #      - SPRING_DATA_REDIS_PORT=6379
-  #      - TZ=Asia/Kolkata
-  #    depends_on:
-  #      postgres:
-  #        condition: service_healthy
-  #      redis:
-  #        condition: service_healthy
+#services:
+#  # ⚙️ Spring Boot Backend (For when you fully Dockerize the app later)
+#  #  app:
+#  #    build: .
+#  #    container_name: treasure-backend-app
+#  #    ports:
+#  #      - "8080:8080"
+#  #    environment:
+#  #      - SPRING_PROFILES_ACTIVE=dev
+#  #      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
+#  #      - SPRING_DATA_REDIS_HOST=redis
+#  #      - SPRING_DATA_REDIS_PORT=6379
+#  #      - TZ=Asia/Kolkata
+#  #    depends_on:
+#  #      postgres:
+#  #        condition: service_healthy
+#  #      redis:
+#  #        condition: service_healthy
+#
+#  # PostgreSQL Database
+#  postgres:
+#    image: postgres:latest
+#    container_name: treasure-postgres
+#    restart: always
+#    environment:
+#      - POSTGRES_DB=treasure_db
+#      - POSTGRES_USER=postgres
+#      - POSTGRES_PASSWORD=password
+#      - TZ=Asia/Kolkata
+#    ports:
+#      - "5432:5432"
+#    volumes:
+#      - postgres_treasure_vol:/var/lib/postgresql
+#    healthcheck:
+#      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
+#      interval: 5s
+#      timeout: 5s
+#      retries: 5
+#
+#  # Redis Cache
+#  redis:
+#    image: redis:latest
+#    container_name: treasure-redis
+#    restart: always
+#    environment:
+#      - TZ=Asia/Kolkata
+#    ports:
+#      - "6379:6379"
+#    volumes:
+#      - redis_treasure_vol:/data
+#    healthcheck:
+#      test: ["CMD", "redis-cli", "ping"]
+#      interval: 5s
+#      timeout: 5s
+#      retries: 5
+#
+#  # RabbitMQ Message Broker
+#  rabbitmq:
+#    image: rabbitmq:management-alpine
+#    container_name: treasure-rabbitmq
+#    restart: always
+#    ports:
+#      - "5672:5672"
+#      - "15672:15672"
+#    environment:
+#      - RABBITMQ_DEFAULT_USER=myuser
+#      - RABBITMQ_DEFAULT_PASS=secret
+#    volumes:
+#      - rabbitmq_treasure_vol:/var/lib/rabbitmq
+#
+## Persistent Volumes
+#volumes:
+#  postgres_treasure_vol:
+#  redis_treasure_vol:
+#  rabbitmq_treasure_vol:
 
-  # PostgreSQL Database
+version: '3.8'
+
+services:
+  # ⚙️ Spring Boot Backend Application
+  app:
+    build: .
+    container_name: treasure-backend-app
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod # Switch to production configs
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=password
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=myuser
+      - SPRING_RABBITMQ_PASSWORD=secret
+      # Secure injection loops matching your application configuration
+      - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
+      - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
+      - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
+      - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
+      - ITAD_API_KEY=${ITAD_API_KEY}
+      - SUPER_ADMIN_USER_ID=${SUPER_ADMIN_USER_ID}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 350M # Strict container constraint capping Spring Boot
+
+  # 🐘 PostgreSQL Database
   postgres:
     image: postgres:latest
     container_name: treasure-postgres
@@ -130,28 +224,34 @@ services:
       - postgres_treasure_vol:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 200M # Constrain Postgres shared buffers memory footprints
 
-  # Redis Cache
+  # 🛑 Redis Cache Engine
   redis:
     image: redis:latest
     container_name: treasure-redis
     restart: always
-    environment:
-      - TZ=Asia/Kolkata
     ports:
       - "6379:6379"
     volumes:
       - redis_treasure_vol:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 50M # Capped low since we only cache simple key-values strings
 
-  # RabbitMQ Message Broker
+  # 🐇 RabbitMQ Message Broker
   rabbitmq:
     image: rabbitmq:management-alpine
     container_name: treasure-rabbitmq
@@ -164,8 +264,11 @@ services:
       - RABBITMQ_DEFAULT_PASS=secret
     volumes:
       - rabbitmq_treasure_vol:/var/lib/rabbitmq
+    deploy:
+      resources:
+        limits:
+          memory: 250M # Constrained target threshold for the erlang VM heap allocation
 
-# Persistent Volumes
 volumes:
   postgres_treasure_vol:
   redis_treasure_vol:
@@ -1109,7 +1212,7 @@ FILE: src\main\kotlin\com\treasure\treasurebackend\controller\WishlistController
 
 package com.treasure.treasurebackend.controller
 
-
+import com.treasure.treasurebackend.entity.GameEntity
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.service.WishlistItemService
 import io.swagger.v3.oas.annotations.Parameter
@@ -1123,10 +1226,18 @@ class WishlistController(
     private val wishlistService: WishlistItemService
 ) {
 
+    @GetMapping
+    suspend fun getMyWishlist(
+        @Parameter(hidden = true) @AuthenticationPrincipal principal: User
+    ): ResponseEntity<List<String>> {
+        val gameIds = wishlistService.getWishlistGames(principal)
+        return ResponseEntity.ok(gameIds)
+    }
+
     @PostMapping("/{gameId}")
     suspend fun toggleWishlist(
         @PathVariable gameId: String,
-       @Parameter(hidden = true) @AuthenticationPrincipal principal: User
+        @Parameter(hidden = true) @AuthenticationPrincipal principal: User
     ): ResponseEntity<String> {
         // Handoff to Service
         val resultMessage = wishlistService.toggleWishlist(principal.id, gameId)
@@ -1140,6 +1251,14 @@ class WishlistController(
         // Handoff to Service
         val prices = wishlistService.getWishlistPrices(principal.id)
         return ResponseEntity.ok(prices)
+    }
+
+    @GetMapping("/detailed")
+    suspend fun getDetailedWishlist(
+        @Parameter(hidden = true) @AuthenticationPrincipal principal: User
+    ): ResponseEntity<List<GameEntity>> {
+        val games = wishlistService.getDetailedWishlist(principal.id)
+        return ResponseEntity.ok(games)
     }
 }
 ========================================================================================================================
@@ -1824,7 +1943,6 @@ class WishlistItem(
 
     override fun hashCode(): Int = javaClass.hashCode()
 
-
     override fun toString(): String {
         return "WishlistItem(id=$id, gameId='$gameId')"
     }
@@ -2296,6 +2414,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
 interface WishlistItemRepository : JpaRepository<WishlistItem, Long> {
+
     // Powers the GET /api/v1/users/wishlist endpoint
     fun findByUser(user: User): List<WishlistItem>
 
@@ -2305,22 +2424,22 @@ interface WishlistItemRepository : JpaRepository<WishlistItem, Long> {
     // Powers the DELETE /api/v1/users/wishlist/{gameId} endpoint
     fun deleteByUserAndGameId(user: User, gameId: String)
 
-
-    /**
-     * TIER 4 USE:
-     * Grabs a distinct, deduplicated list of every game ID currently saved by ANY user.
-     * We use this to fetch fresh prices from ITAD.
-     */
-    @Query("SELECT DISTINCT w.gameId FROM WishlistItem w")
-    fun findAllDistinctGameIds(): List<String>
-
-    @Query("SELECT w.gameId FROM WishlistItem w WHERE w.user.id = :userId")
-    fun findGameIdsByUserId(@Param("userId") userId: Long): List<String>
+    fun findByUserAndGameId(user: User, gameId: String): WishlistItem?
 
     // NEW: We need this to check if we should Add or Remove the item!
     fun findByUserIdAndGameId(userId: Long, gameId: String): WishlistItem?
-}
 
+    // For fast bulk deletion if a user clears their wishlist
+    fun deleteByUser(user: User)
+
+    // Grabs a distinct, deduplicated list of every game ID currently saved by ANY user.
+    @Query("SELECT DISTINCT w.gameId FROM WishlistItem w")
+    fun findAllDistinctGameIds(): List<String>
+
+    // Fetches only the Game IDs for a specific user
+    @Query("SELECT w.gameId FROM WishlistItem w WHERE w.user.id = :userId")
+    fun findGameIdsByUserId(@Param("userId") userId: Long): List<String>
+}
 ========================================================================================================================
 FILE: src\main\kotlin\com\treasure\treasurebackend\security\JwtAuthenticationFilter.kt
 ========================================================================================================================
@@ -2745,10 +2864,14 @@ FILE: src\main\kotlin\com\treasure\treasurebackend\service\WishlistItemService.k
 
 package com.treasure.treasurebackend.service
 
-interface WishlistItemService {
+import com.treasure.treasurebackend.entity.GameEntity
+import com.treasure.treasurebackend.entity.User
 
+interface WishlistItemService {
+    suspend fun getWishlistGames(user: User): List<String>
     suspend fun toggleWishlist(userId: Long, gameId: String): String
     suspend fun getWishlistPrices(userId: Long): Map<String, String>
+    suspend fun getDetailedWishlist(userId: Long): List<GameEntity>
 }
 ========================================================================================================================
 FILE: src\main\kotlin\com\treasure\treasurebackend\service\impl\AdminServiceImpl.kt
@@ -3648,11 +3771,13 @@ FILE: src\main\kotlin\com\treasure\treasurebackend\service\impl\WishlistItemServ
 
 package com.treasure.treasurebackend.service.impl
 
+import com.treasure.treasurebackend.entity.GameEntity
+import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.entity.WishlistItem
+import com.treasure.treasurebackend.repository.GameRepository
 import com.treasure.treasurebackend.repository.UserRepository
 import com.treasure.treasurebackend.repository.WishlistItemRepository
 import com.treasure.treasurebackend.service.WishlistItemService
-
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -3662,8 +3787,14 @@ import org.springframework.stereotype.Service
 class WishlistServiceImpl(
     private val wishlistRepository: WishlistItemRepository,
     private val userRepository: UserRepository,
-    private val redisTemplate: StringRedisTemplate
+    private val redisTemplate: StringRedisTemplate,
+    private val gameRepository: GameRepository
 ) : WishlistItemService {
+
+    override suspend fun getWishlistGames(user: User): List<String> = withContext(Dispatchers.IO) {
+        // Returns just the list of Game IDs the user has liked
+        return@withContext wishlistRepository.findGameIdsByUserId(user.id)
+    }
 
     override suspend fun toggleWishlist(userId: Long, gameId: String): String = withContext(Dispatchers.IO) {
         // 1. Check if the game is already in this user's wishlist
@@ -3698,6 +3829,21 @@ class WishlistServiceImpl(
 
         return@withContext priceMap
     }
+
+    override suspend fun getDetailedWishlist(userId: Long): List<GameEntity> = withContext(Dispatchers.IO) {
+        // 1. Get the list of IDs from the wishlist table
+        val gameIds = wishlistRepository.findGameIdsByUserId(userId)
+
+        if (gameIds.isEmpty()) {
+            return@withContext emptyList()
+        }
+
+        // 2. Fetch the full Game Entities directly from Postgres!
+        // Thanks to your Tier 3 GC, these are guaranteed to be here.
+        return@withContext gameRepository.findAllById(gameIds)
+    }
+
+
 }
 ========================================================================================================================
 FILE: src\main\kotlin\com\treasure\treasurebackend\util\Constants.kt
@@ -3923,21 +4069,50 @@ FILE: src\main\resources\application-prod.yaml
 ========================================================================================================================
 
 spring:
+  # 🐘 PostgreSQL Configuration
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
 
+  # 🛑 Redis Cache Configuration
   data:
     redis:
-      host: ${REDIS_HOST}
-      port: ${REDIS_PORT}
-      password: ${REDIS_PASSWORD}
+      host: ${SPRING_DATA_REDIS_HOST}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:} # Notice the trailing colon -> empty fallback if no password
 
+  # 🐇 RabbitMQ Configuration Broker Override
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST}
+    username: ${SPRING_RABBITMQ_USERNAME}
+    password: ${SPRING_RABBITMQ_PASSWORD}
+
+  # Jpa Engine Safety Bounds
   jpa:
     hibernate:
       ddl-auto: validate
     show-sql: false
+
+
+
+
+#spring:
+#  datasource:
+#    url: ${DB_URL}
+#    username: ${DB_USERNAME}
+#    password: ${DB_PASSWORD}
+#
+#  data:
+#    redis:
+#      host: ${REDIS_HOST}
+#      port: ${REDIS_PORT}
+#      password: ${REDIS_PASSWORD}
+#
+#  jpa:
+#    hibernate:
+#      ddl-auto: validate
+#    show-sql: false
 ========================================================================================================================
 FILE: src\main\resources\application-test.yaml
 ========================================================================================================================
@@ -3967,30 +4142,31 @@ spring:
   application:
     name: Treasure-Backend
   profiles:
-    active: dev  # Automatically boot into 'dev' mode
+    active: prod  # 🟢 Changed from dev to prod as requested
   threads:
     virtual:
       enabled: true
-  # rabbitMQ Exponential Backoff Config
+  # rabbitMQ Exponential Backoff Config with environment variable hooks
   rabbitmq:
-    host: localhost
-    username: myuser
-    password: secret
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    username: ${SPRING_RABBITMQ_USERNAME:myuser}
+    password: ${SPRING_RABBITMQ_PASSWORD:secret}
     listener:
       simple:
         retry:
           enabled: true
-          initial-interval: 2000 # Wait 2 seconds before the first retry
-          max-attempts: 3        # Give up after 3 total attempts
-          multiplier: 2.0        # Double the wait time on each subsequent retry (2s -> 4s)
-# Common configurations
+          initial-interval: 2000
+          max-attempts: 3
+          multiplier: 2.0
+
 jwt:
-  secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
-  access-token-expiration: 86400000 #900000 # 15 minutes in ms
-  refresh-token-expiration: 604800000 # 7 days in ms
-# Google OAuth2 Configuration
+  # Uses the environment variable if present, falls back to your dev key locally
+  secret-key: ${JWT_SECRET_KEY:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  access-token-expiration: 86400000
+  refresh-token-expiration: 604800000
+
+# External Third Party APIs (Perfectly structured for AWS environment variable injection)
 google:
-  # This is the Web Client ID from your Google Cloud Console (NOT the Android Client ID)
   client-id: ${GOOGLE_WEB_CLIENT_ID}
   client-secret: ${GOOGLE_WEB_CLIENT_SECRET}
 twitch:
@@ -4000,20 +4176,82 @@ itad:
   api-key: ${ITAD_API_KEY}
 control:
   super-admin-email: ${SUPER_ADMIN_USER_ID}
+
 rate-limit:
   capacity: 5
   refill: 2
+
 management:
   endpoints:
     web:
       exposure:
-        # Only expose health and metrics over the web in production
         include: "health, metrics"
   endpoint:
     health:
-      # Hide Postgres/Redis details from unauthenticated users
       show-details: when_authorized
       roles: "ADMIN"
+
+
+
+
+
+#server:
+#  servlet:
+#    context-path: /api/v1
+#spring:
+#  jackson:
+#    deserialization:
+#      accept-empty-array-as-null-object: true
+#  application:
+#    name: Treasure-Backend
+#  profiles:
+#    active: dev  # Automatically boot into 'dev' mode
+#  threads:
+#    virtual:
+#      enabled: true
+#  # rabbitMQ Exponential Backoff Config
+#  rabbitmq:
+#    host: localhost
+#    username: myuser
+#    password: secret
+#    listener:
+#      simple:
+#        retry:
+#          enabled: true
+#          initial-interval: 2000 # Wait 2 seconds before the first retry
+#          max-attempts: 3        # Give up after 3 total attempts
+#          multiplier: 2.0        # Double the wait time on each subsequent retry (2s -> 4s)
+## Common configurations
+#jwt:
+#  secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+#  access-token-expiration: 86400000 #900000 # 15 minutes in ms
+#  refresh-token-expiration: 604800000 # 7 days in ms
+## Google OAuth2 Configuration
+#google:
+#  # This is the Web Client ID from your Google Cloud Console (NOT the Android Client ID)
+#  client-id: ${GOOGLE_WEB_CLIENT_ID}
+#  client-secret: ${GOOGLE_WEB_CLIENT_SECRET}
+#twitch:
+#  client-id: ${IGDB_CLIENT_ID}
+#  client-secret: ${IGDB_CLIENT_SECRET}
+#itad:
+#  api-key: ${ITAD_API_KEY}
+#control:
+#  super-admin-email: ${SUPER_ADMIN_USER_ID}
+#rate-limit:
+#  capacity: 5
+#  refill: 2
+#management:
+#  endpoints:
+#    web:
+#      exposure:
+#        # Only expose health and metrics over the web in production
+#        include: "health, metrics"
+#  endpoint:
+#    health:
+#      # Hide Postgres/Redis details from unauthenticated users
+#      show-details: when_authorized
+#      roles: "ADMIN"
 
 ========================================================================================================================
 FILE: src\main\resources\db\migration\V1__Initial_Setup.sql
