@@ -171,7 +171,108 @@ FILE: docker-compose.yaml
 #  redis_treasure_vol:
 #  rabbitmq_treasure_vol:
 
-version: '3.8'
+#version: '3.8'
+#
+#services:
+#  # ⚙️ Spring Boot Backend Application
+#  app:
+#    build: .
+#    container_name: treasure-backend-app
+#    restart: always
+#    ports:
+#      - "8080:8080"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=prod # Switch to production configs
+#      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db
+#      - SPRING_DATASOURCE_USERNAME=postgres
+#      - SPRING_DATASOURCE_PASSWORD=password
+#      - SPRING_DATA_REDIS_HOST=redis
+#      - SPRING_DATA_REDIS_PORT=6379
+#      - SPRING_RABBITMQ_HOST=rabbitmq
+#      - SPRING_RABBITMQ_USERNAME=myuser
+#      - SPRING_RABBITMQ_PASSWORD=secret
+#      # Secure injection loops matching your application configuration
+#      - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
+#      - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
+#      - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
+#      - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
+#      - ITAD_API_KEY=${ITAD_API_KEY}
+#      - SUPER_ADMIN_USER_ID=${SUPER_ADMIN_USER_ID}
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#      redis:
+#        condition: service_healthy
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 350M # Strict container constraint capping Spring Boot
+#
+#  # 🐘 PostgreSQL Database
+#  postgres:
+#    image: postgres:latest
+#    container_name: treasure-postgres
+#    restart: always
+#    environment:
+#      - POSTGRES_DB=treasure_db
+#      - POSTGRES_USER=postgres
+#      - POSTGRES_PASSWORD=password
+#      - TZ=Asia/Kolkata
+#    ports:
+#      - "5432:5432"
+#    volumes:
+#      - postgres_treasure_vol:/var/lib/postgresql
+#    healthcheck:
+#      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 200M # Constrain Postgres shared buffers memory footprints
+#
+#  # 🛑 Redis Cache Engine
+#  redis:
+#    image: redis:latest
+#    container_name: treasure-redis
+#    restart: always
+#    ports:
+#      - "6379:6379"
+#    volumes:
+#      - redis_treasure_vol:/data
+#    healthcheck:
+#      test: ["CMD", "redis-cli", "ping"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 50M # Capped low since we only cache simple key-values strings
+#
+#  # 🐇 RabbitMQ Message Broker
+#  rabbitmq:
+#    image: rabbitmq:management-alpine
+#    container_name: treasure-rabbitmq
+#    restart: always
+#    ports:
+#      - "5672:5672"
+#      - "15672:15672"
+#    environment:
+#      - RABBITMQ_DEFAULT_USER=myuser
+#      - RABBITMQ_DEFAULT_PASS=secret
+#    volumes:
+#      - rabbitmq_treasure_vol:/var/lib/rabbitmq
+#    deploy:
+#      resources:
+#        limits:
+#          memory: 250M # Constrained target threshold for the erlang VM heap allocation
+#
+#volumes:
+#  postgres_treasure_vol:
+#  redis_treasure_vol:
+#  rabbitmq_treasure_vol:
 
 services:
   # ⚙️ Spring Boot Backend Application
@@ -180,57 +281,31 @@ services:
     container_name: treasure-backend-app
     restart: always
     ports:
-      - "8080:8080"
+      - "80:8080"
     environment:
-      - SPRING_PROFILES_ACTIVE=prod # Switch to production configs
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db
-      - SPRING_DATASOURCE_USERNAME=postgres
-      - SPRING_DATASOURCE_PASSWORD=password
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL}
+      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME}
+      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_USERNAME=myuser
       - SPRING_RABBITMQ_PASSWORD=secret
-      # Secure injection loops matching your application configuration
       - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
       - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
       - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
       - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
       - ITAD_API_KEY=${ITAD_API_KEY}
       - SUPER_ADMIN_USER_ID=${SUPER_ADMIN_USER_ID}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_healthy
     deploy:
       resources:
         limits:
-          memory: 350M # Strict container constraint capping Spring Boot
-
-  # 🐘 PostgreSQL Database
-  postgres:
-    image: postgres:latest
-    container_name: treasure-postgres
-    restart: always
-    environment:
-      - POSTGRES_DB=treasure_db
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-      - TZ=Asia/Kolkata
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_treasure_vol:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        limits:
-          memory: 200M # Constrain Postgres shared buffers memory footprints
+          memory: 450M # Safely lowered
 
   # 🛑 Redis Cache Engine
   redis:
@@ -249,7 +324,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 50M # Capped low since we only cache simple key-values strings
+          memory: 30M # Lowered (Redis uses almost nothing)
 
   # 🐇 RabbitMQ Message Broker
   rabbitmq:
@@ -267,10 +342,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 250M # Constrained target threshold for the erlang VM heap allocation
+          memory: 150M # Lowered Erlang VM cap
 
 volumes:
-  postgres_treasure_vol:
   redis_treasure_vol:
   rabbitmq_treasure_vol:
 ========================================================================================================================
@@ -4132,9 +4206,9 @@ spring:
 FILE: src\main\resources\application.yaml
 ========================================================================================================================
 
-server:
-  servlet:
-    context-path: /api/v1
+#server:
+#  servlet:
+#    context-path: /api/v1
 spring:
   jackson:
     deserialization:

@@ -13,7 +13,7 @@ interface ItadApiClient {
     fun getDeals(
         @RequestParam("country") country: String,
         @RequestParam("sort") sort: String,
-        @RequestParam("shops") shops: List<Int>,
+        @RequestParam("shops", required = false) shops: String?,
         @RequestParam("limit") limit: Int,
         @RequestParam("offset") offset: Int
     ): ItadResponseDto
@@ -33,7 +33,7 @@ interface ItadApiClient {
     @PostExchange("/games/overview/v2")
     fun getPriceOverview(
         @RequestParam("country") country: String,
-        @RequestParam("shops") shops: String,
+        @RequestParam("shops", required = false) shops: String?,
         @RequestBody gameIds: List<String>
     ): ItadOverviewResponseDto
 

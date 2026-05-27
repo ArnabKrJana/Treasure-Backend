@@ -75,7 +75,7 @@ class GameSyncJob(
                 launch(Dispatchers.IO) {
                     try {
                         // Inside executeTier4WishlistPriceEngine
-                        val response = itadClient.getPriceOverview("IN", "61,35,16", chunk)
+                        val response = itadClient.getPriceOverview("IN", null, chunk)
                         response.prices.forEach { priceItem ->
                             val currentPrice = priceItem.current?.price?.amount
                             val originalPrice = priceItem.current?.regular?.amount

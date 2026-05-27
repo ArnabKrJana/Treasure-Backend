@@ -1,6 +1,7 @@
 package com.treasure.treasurebackend.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import tools.jackson.databind.annotation.JsonDeserialize
 
 
 // Wrapper for the specific app ID object
@@ -24,12 +25,21 @@ data class SteamGameDataDto(
 
     // --- REQUIREMENTS (Attached directly to our Custom Deserializer!) ---
     
+//    @JsonProperty("pc_requirements") val pcRequirements: SteamRequirementsDto?,
+//
+//
+//    @JsonProperty("mac_requirements") val macRequirements: SteamRequirementsDto?,
+//
+//
+//    @JsonProperty("linux_requirements") val linuxRequirements: SteamRequirementsDto?,
+
+    @JsonDeserialize(using = SteamRequirementsDeserializer::class)
     @JsonProperty("pc_requirements") val pcRequirements: SteamRequirementsDto?,
 
-    
+    @JsonDeserialize(using = SteamRequirementsDeserializer::class)
     @JsonProperty("mac_requirements") val macRequirements: SteamRequirementsDto?,
 
-    
+    @JsonDeserialize(using = SteamRequirementsDeserializer::class)
     @JsonProperty("linux_requirements") val linuxRequirements: SteamRequirementsDto?,
 
     // --- METADATA ---

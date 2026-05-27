@@ -19,8 +19,18 @@ class ItadAuthInterceptor(
         execution: ClientHttpRequestExecution
     ): ClientHttpResponse {
 
-        // Prevent Spring from double-encoding spaces (%20 -> %2520)
-        val originalUri = request.uri.toString()
+//        val originalUri = request.uri.toString()
+//        val appendChar = if (originalUri.contains("?")) "&" else "?"
+//        val safeUri = URI.create("$originalUri${appendChar}key=$apiKey")
+//
+//        val modifiedRequest = object : HttpRequest by request {
+//            override fun getURI() = safeUri
+//        }
+//
+//        return execution.execute(modifiedRequest, body)
+
+        val originalUri = request.uri.toString().replace("%2C", ",")
+
         val appendChar = if (originalUri.contains("?")) "&" else "?"
         val safeUri = URI.create("$originalUri${appendChar}key=$apiKey")
 

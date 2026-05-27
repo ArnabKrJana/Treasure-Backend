@@ -50,12 +50,19 @@ class GameServiceImpl(
         val pageRequest = PageRequest.of(page, size)
 
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
-        if (cachedPage.hasContent()) return cachedPage
+
+//        if (cachedPage.content.size == size) return cachedPage
+        // Trick Spring into keeping 'last: false' so Android keeps scrolling!
+        if (cachedPage.content.size == size) {
+            val fakeTotalCount = ((page + 1) * size + 1).toLong()
+            return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+        }
 
         val offset = page * size
         val sortParam = if (targetCategory == DealCategory.HOT_DEALS) "-hot" else "-cut"
 
-        val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
+//        val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
+        val response = itadClient.getDeals("IN", sortParam, "61,35,16", size, offset)
 
         val fetchedEntities = response.list.map { it.toEntity(targetCategory) }
         val savedEntities = mergeAndSaveGames(fetchedEntities)
@@ -79,12 +86,17 @@ class GameServiceImpl(
         val pageRequest = PageRequest.of(page, size)
 
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
-        if (cachedPage.hasContent()) return cachedPage
+//        if (cachedPage.hasContent()) return cachedPage
+
+        if (cachedPage.content.size == size) {
+            val fakeTotalCount = ((page + 1) * size + 1).toLong()
+            return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+        }
 
         val offset = page * size
         val overFetchSize = size * 4
 
-        val response = itadClient.getDeals("IN", "-hot", listOf(61, 35, 16), overFetchSize, offset)
+        val response = itadClient.getDeals("IN", "-hot", "61,35,16", overFetchSize, offset)
 
         val filteredDeals = response.list.filter { deal ->
             deal.deal.platforms?.any { it.id == platformId } == true
