@@ -177,9 +177,6 @@
 #  redis_treasure_vol:
 #  rabbitmq_treasure_vol:
 
-
-
-
 services:
   # ⚙️ Spring Boot Backend Application
   app:
@@ -187,22 +184,17 @@ services:
     container_name: treasure-backend-app
     restart: always
     ports:
-      - "80:8080"  # This routes public internet (80) to Spring Boot (8080)
+      - "80:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      # Pulling the Neon DB credentials directly from AWS Elastic Beanstalk
       - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL}
       - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME}
       - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
-
-      # Pointing to our local AWS containers for Cache and Messaging
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_USERNAME=myuser
       - SPRING_RABBITMQ_PASSWORD=secret
-
-      # API Secrets pulled from AWS
       - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
       - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
       - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
@@ -216,9 +208,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 350M # Strict cap for the Java Virtual Machine
+          memory: 450M # Safely lowered
 
-  # 🛑 Redis Cache Engine (Remains on AWS)
+  # 🛑 Redis Cache Engine
   redis:
     image: redis:latest
     container_name: treasure-redis
@@ -235,9 +227,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 50M # Redis needs almost no RAM for our use case
+          memory: 30M # Lowered (Redis uses almost nothing)
 
-  # 🐇 RabbitMQ Message Broker (Remains on AWS)
+  # 🐇 RabbitMQ Message Broker
   rabbitmq:
     image: rabbitmq:management-alpine
     container_name: treasure-rabbitmq
@@ -253,7 +245,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 600M # Constrained for the Erlang VM
+          memory: 150M # Lowered Erlang VM cap
 
 volumes:
   redis_treasure_vol:

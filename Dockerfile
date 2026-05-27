@@ -11,12 +11,9 @@
 ## -Xms150m: Start initial allocation at 150MB
 #ENTRYPOINT ["java", "-Xmx300m", "-Xms150m", "-jar", "app.jar"]
 
+
 FROM amazoncorretto:25-alpine
-
 WORKDIR /app
-
-# Look in the same folder as the Dockerfile for the jar
 COPY *.jar app.jar
-
-# Enforce strict RAM caps on the JVM
-ENTRYPOINT ["java", "-Xmx450m", "-Xms250m", "-jar", "app.jar"]
+# Force Java to only use 250MB of RAM
+ENTRYPOINT ["java", "-Xmx250m", "-Xms100m", "-jar", "app.jar"]

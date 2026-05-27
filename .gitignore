@@ -40,3 +40,4 @@ out/
 .kotlin
 docker-compose.yaml
 *.yaml
+system.env
