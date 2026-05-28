@@ -41,7 +41,11 @@ class GameServiceImpl(
     private val logger = LoggerFactory.getLogger(javaClass)
 
     @Retryable(
-        retryFor = [RestClientException::class, SocketException::class],
+        retryFor = [
+            RestClientException::class,
+            SocketException::class,
+            org.springframework.dao.DataIntegrityViolationException::class
+        ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
@@ -79,7 +83,11 @@ class GameServiceImpl(
     }
 
     @Retryable(
-        retryFor = [RestClientException::class, SocketException::class],
+        retryFor = [
+            RestClientException::class,
+            SocketException::class,
+            org.springframework.dao.DataIntegrityViolationException::class // Add this!
+        ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
@@ -119,7 +127,11 @@ class GameServiceImpl(
     }
 
     @Retryable(
-        retryFor = [RestClientException::class, SocketException::class],
+        retryFor = [
+            RestClientException::class,
+            SocketException::class,
+            org.springframework.dao.DataIntegrityViolationException::class // Add this!
+        ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
@@ -289,10 +301,12 @@ class GameServiceImpl(
     private fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
         if (fetchedGames.isEmpty()) return emptyList()
 
-        val gameIds = fetchedGames.map { it.id }
+        val uniqueEntities = fetchedGames.distinctBy { it.id }
+
+        val gameIds = uniqueEntities.map { it.id }
         val existingGames = gameRepository.findAllById(gameIds).associateBy { it.id }
 
-        val gamesToSave = fetchedGames.map { newGame ->
+        val gamesToSave = uniqueEntities.map { newGame ->
             val existingGame = existingGames[newGame.id]
             if (existingGame != null) {
                 newGame.categories.addAll(existingGame.categories)
