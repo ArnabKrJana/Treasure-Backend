@@ -47,8 +47,10 @@ class GameServiceImpl(
     )
     override suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity> {
         val targetCategory = DealCategory.valueOf(category)
-        val pageRequest = PageRequest.of(page, size)
+//        val pageRequest = PageRequest.of(page, size)
+//        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
+        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
 //        if (cachedPage.content.size == size) return cachedPage
@@ -83,8 +85,10 @@ class GameServiceImpl(
     )
     override suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity> {
         val targetCategory = if (platformId == 2) DealCategory.MAC_COMPATIBLE else DealCategory.LINUX_COMPATIBLE
-        val pageRequest = PageRequest.of(page, size)
+//        val pageRequest = PageRequest.of(page, size)
+//        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
+        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 //        if (cachedPage.hasContent()) return cachedPage
 
