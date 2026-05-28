@@ -6,9 +6,11 @@ import com.treasure.treasurebackend.entity.WishlistItem
 import com.treasure.treasurebackend.repository.GameRepository
 import com.treasure.treasurebackend.repository.UserRepository
 import com.treasure.treasurebackend.repository.WishlistItemRepository
+import com.treasure.treasurebackend.service.GameService
 import com.treasure.treasurebackend.service.WishlistItemService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
 
@@ -17,8 +19,11 @@ class WishlistServiceImpl(
     private val wishlistRepository: WishlistItemRepository,
     private val userRepository: UserRepository,
     private val redisTemplate: StringRedisTemplate,
-    private val gameRepository: GameRepository
+    private val gameRepository: GameRepository,
+    private val gameService: GameService // INJECTED GAME SERVICE FOR HEALING
 ) : WishlistItemService {
+
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     override suspend fun getWishlistGames(user: User): List<String> = withContext(Dispatchers.IO) {
         // Returns just the list of Game IDs the user has liked
@@ -59,18 +64,62 @@ class WishlistServiceImpl(
         return@withContext priceMap
     }
 
+    // 3. THE SELF-HEALING LOGIC
     override suspend fun getDetailedWishlist(userId: Long): List<GameEntity> = withContext(Dispatchers.IO) {
-        // 1. Get the list of IDs from the wishlist table
+        // 1. Get the list of IDs the user has wishlisted
         val gameIds = wishlistRepository.findGameIdsByUserId(userId)
 
         if (gameIds.isEmpty()) {
             return@withContext emptyList()
         }
 
-        // 2. Fetch the full Game Entities directly from Postgres!
-        // Thanks to your Tier 3 GC, these are guaranteed to be here.
-        return@withContext gameRepository.findAllById(gameIds)
+        // 2. Fetch what we currently have in the local database
+        val existingGames = gameRepository.findAllById(gameIds)
+        val existingGameIds = existingGames.map { it.id }.toSet()
+
+        // 3. Find out which games are "ghosts" (in wishlist, but missing from games table)
+        val missingGameIds = gameIds.filterNot { existingGameIds.contains(it) }
+
+        if (missingGameIds.isEmpty()) {
+            // Everything is perfectly matched! Return the games.
+            return@withContext existingGames
+        }
+
+        // 4. SELF-HEALING: We have missing games! Let's heal the database.
+        logger.warn("Found ${missingGameIds.size} missing games in wishlist for user $userId. Healing database...")
+
+        val missingEntities = missingGameIds.map { id ->
+            // Fully populated dummy entity to satisfy Kotlin's strict null-safety compilation
+            GameEntity(
+                id = id,
+                title = "Restoring Data...",
+                thumbnail = null,
+                primaryStore = null,
+                originalPrice = null,
+                currentPrice = null,
+                discountPercent = null,
+                upVotes = null,
+                upVoteColor = null,
+                expectedReleaseDate = null,
+                hypeScore = null,
+                description = null,
+                developer = null,
+                publisher = null,
+                franchise = null,
+                releaseDate = null,
+                maturityRating = null,
+                trailerUrl = null,
+                screenshots = null,
+                genres = null,
+                platforms = null,
+                systemRequirements = null,
+                otherStores = null
+            )
+        }
+
+        val healedGames = gameService.mergeAndSaveGames(missingEntities)
+
+        // 5. Combine the existing games with the newly healed games and return to Android
+        return@withContext existingGames + healedGames
     }
-
-
 }

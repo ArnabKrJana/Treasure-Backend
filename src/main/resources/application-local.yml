@@ -1,0 +1,45 @@
+# application-local.yml
+
+spring:
+  datasource:
+    # Use the Docker Compose service name 'treasure-db' instead of localhost or AWS RDS URL
+    url: jdbc:postgresql://postgres:5432/treasure_db
+    username: postgres
+    password: password
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      # Use the Docker Compose service name 'treasure-redis'
+      host: redis
+      port: 6379
+
+  jpa:
+    hibernate:
+      ddl-auto: validate # Let Flyway handle migrations
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://postgres:5432/treasure_db
+    user: postgres
+    password: password
+
+# --- EXTERNAL API KEYS (Keep these empty or place dummy values here,
+# you will inject the real ones via your .env file) ---
+api:
+  itad:
+    key: ${ITAD_API_KEY}
+  igdb:
+    client-id: ${IGDB_CLIENT_ID}
+    client-secret: ${IGDB_CLIENT_SECRET}
+  steam:
+    key: ${STEAM_API_KEY}
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 86400000 # 1 day
+  refresh-expiration: 604800000 # 7 days

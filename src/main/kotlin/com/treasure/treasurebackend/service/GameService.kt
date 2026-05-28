@@ -53,4 +53,6 @@ interface GameService {
      * Cleans up the messy HTML tags from Steam's API before saving to Postgres.
      */
     fun cleanSteamHtml(html: String?): String?
+
+    suspend fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity>
 }

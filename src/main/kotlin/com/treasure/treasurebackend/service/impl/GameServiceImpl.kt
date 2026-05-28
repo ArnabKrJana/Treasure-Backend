@@ -303,7 +303,7 @@ class GameServiceImpl(
         return@coroutineScope gameRepository.save(enrichedGame)
     }
 
-    private suspend fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
+    override suspend fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
         if (fetchedGames.isEmpty()) return emptyList()
 
         val uniqueEntities = fetchedGames.distinctBy { it.id }
@@ -395,4 +395,6 @@ class GameServiceImpl(
 
         return specs
     }
+
+
 }
