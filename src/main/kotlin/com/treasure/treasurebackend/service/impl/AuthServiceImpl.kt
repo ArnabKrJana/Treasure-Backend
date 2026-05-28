@@ -157,7 +157,7 @@ class AuthServiceImpl(
                 googleClientId,
                 googleClientSecret,
                 serverAuthCode,
-                Constants.GOOGLEAPI_SLASH_OAUTH2PLAYGROUND // CRITICAL: Must be an empty string "" for Android Native flows!
+                "" // CRITICAL: Must be an empty string "" for Android Native flows!
             ).execute()
 
             // Extract the permanent Refresh Token

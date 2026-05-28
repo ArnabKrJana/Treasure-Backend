@@ -46,49 +46,47 @@ class JwtAuthenticationFilter(
             return
         }
 
-// VALIDATE & CACHE USER
+
         // --- 3. VALIDATE & CACHE USER ---
         if (jwtService.isValidToken(accessToken)) {
             val userId = jwtService.extractUserId(accessToken)
+            val cacheKey = "user:$userId"
 
-            if (SecurityContextHolder.getContext().authentication == null) {
-                val cacheKey = "user:$userId"
+            // A. Check the Redis Desk for the User
+            var user = redisTemplate.opsForValue().get(cacheKey) as? User
 
-                // A. Check the Redis Desk for the User
-                var user = redisTemplate.opsForValue().get(cacheKey) as? User
+            // B. Cache Miss! Go to PostgreSQL Basement
+            if (user == null) {
+                user = userRepository.findByIdOrNull(userId)
 
-                // B. Cache Miss! Go to PostgreSQL Basement
-                if (user == null) {
-                    user = userRepository.findByIdOrNull(userId)
-
-                    if (user != null) {
-                        // Save the user to the desk for 15 minutes!
-                        redisTemplate.opsForValue().set(
-                            cacheKey,
-                            user,
-                            Duration.ofMinutes(15)
-                        )
-                    }
-                }
-
-                // C. Log them in
                 if (user != null) {
-                    if (user.status == UserStatus.BANNED) {
-                        response.sendError(HttpServletResponse.SC_FORBIDDEN, "This account is banned.")
-                        return // Immediately halt the request!
-                    }
-                    //  Map the granular strings into Spring Authorities
-                    val authorities = user.role.authorities.map { SimpleGrantedAuthority(it) }
-
-                    val authToken = UsernamePasswordAuthenticationToken(
+                    // Save the user to the desk for 15 minutes!
+                    redisTemplate.opsForValue().set(
+                        cacheKey,
                         user,
-                        null,
-                        authorities
+                        Duration.ofMinutes(15)
                     )
-                    authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
-                    SecurityContextHolder.getContext().authentication = authToken
                 }
             }
+
+            // C. Log them in
+            if (user != null) {
+                if (user.status == UserStatus.BANNED) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "This account is banned.")
+                    return // Immediately halt the request!
+                }
+                //  Map the granular strings into Spring Authorities
+                val authorities = user.role.authorities.map { SimpleGrantedAuthority(it) }
+
+                val authToken = UsernamePasswordAuthenticationToken(
+                    user,
+                    null,
+                    authorities
+                )
+                authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
+                SecurityContextHolder.getContext().authentication = authToken
+            }
+
         }
         filterChain.doFilter(request, response)
     }

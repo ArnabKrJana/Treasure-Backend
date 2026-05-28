@@ -93,8 +93,8 @@ class GameServiceImpl(
             return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
         }
 
-        val offset = page * size
         val overFetchSize = size * 4
+        val offset = page * overFetchSize
 
         val response = itadClient.getDeals("IN", "-hot", "61,35,16", overFetchSize, offset)
 
@@ -123,7 +123,10 @@ class GameServiceImpl(
         val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "expectedReleaseDate"))
 
         val cachedPage = gameRepository.findByCategoriesContaining(DealCategory.MOST_ANTICIPATED, pageRequest)
-        if (cachedPage.hasContent()) return@coroutineScope cachedPage
+        if (cachedPage.content.size == size) {
+            val fakeTotalCount = ((page + 1) * size + 1).toLong()
+            return@coroutineScope PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+        }
 
         val offset = page * size
         val currentUnixTime = System.currentTimeMillis() / 1000
