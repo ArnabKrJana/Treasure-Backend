@@ -447,7 +447,7 @@ interface ItadApiClient {
     fun getDeals(
         @RequestParam("country") country: String,
         @RequestParam("sort") sort: String,
-        @RequestParam("shops") shops: List<Int>,
+        @RequestParam("shops", required = false) shops: String?,
         @RequestParam("limit") limit: Int,
         @RequestParam("offset") offset: Int
     ): ItadResponseDto
@@ -467,7 +467,7 @@ interface ItadApiClient {
     @PostExchange("/games/overview/v2")
     fun getPriceOverview(
         @RequestParam("country") country: String,
-        @RequestParam("shops") shops: String,
+        @RequestParam("shops", required = false) shops: String?,
         @RequestBody gameIds: List<String>
     ): ItadOverviewResponseDto
 
@@ -544,8 +544,18 @@ class ItadAuthInterceptor(
         execution: ClientHttpRequestExecution
     ): ClientHttpResponse {
 
-        // Prevent Spring from double-encoding spaces (%20 -> %2520)
-        val originalUri = request.uri.toString()
+//        val originalUri = request.uri.toString()
+//        val appendChar = if (originalUri.contains("?")) "&" else "?"
+//        val safeUri = URI.create("$originalUri${appendChar}key=$apiKey")
+//
+//        val modifiedRequest = object : HttpRequest by request {
+//            override fun getURI() = safeUri
+//        }
+//
+//        return execution.execute(modifiedRequest, body)
+
+        val originalUri = request.uri.toString().replace("%2C", ",")
+
         val appendChar = if (originalUri.contains("?")) "&" else "?"
         val safeUri = URI.create("$originalUri${appendChar}key=$apiKey")
 
@@ -1473,6 +1483,7 @@ FILE: src\main\kotlin\com\treasure\treasurebackend\dto\SteamAppResponse.kt
 package com.treasure.treasurebackend.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import tools.jackson.databind.annotation.JsonDeserialize
 
 
 // Wrapper for the specific app ID object
@@ -1496,12 +1507,21 @@ data class SteamGameDataDto(
 
     // --- REQUIREMENTS (Attached directly to our Custom Deserializer!) ---
     
+//    @JsonProperty("pc_requirements") val pcRequirements: SteamRequirementsDto?,
+//
+//
+//    @JsonProperty("mac_requirements") val macRequirements: SteamRequirementsDto?,
+//
+//
+//    @JsonProperty("linux_requirements") val linuxRequirements: SteamRequirementsDto?,
+
+    @JsonDeserialize(using = SteamRequirementsDeserializer::class)
     @JsonProperty("pc_requirements") val pcRequirements: SteamRequirementsDto?,
 
-    
+    @JsonDeserialize(using = SteamRequirementsDeserializer::class)
     @JsonProperty("mac_requirements") val macRequirements: SteamRequirementsDto?,
 
-    
+    @JsonDeserialize(using = SteamRequirementsDeserializer::class)
     @JsonProperty("linux_requirements") val linuxRequirements: SteamRequirementsDto?,
 
     // --- METADATA ---
@@ -2275,7 +2295,7 @@ class GameSyncJob(
                 launch(Dispatchers.IO) {
                     try {
                         // Inside executeTier4WishlistPriceEngine
-                        val response = itadClient.getPriceOverview("IN", "61,35,16", chunk)
+                        val response = itadClient.getPriceOverview("IN", null, chunk)
                         response.prices.forEach { priceItem ->
                             val currentPrice = priceItem.current?.price?.amount
                             val originalPrice = priceItem.current?.regular?.amount
@@ -2566,49 +2586,47 @@ class JwtAuthenticationFilter(
             return
         }
 
-// VALIDATE & CACHE USER
+
         // --- 3. VALIDATE & CACHE USER ---
         if (jwtService.isValidToken(accessToken)) {
             val userId = jwtService.extractUserId(accessToken)
+            val cacheKey = "user:$userId"
 
-            if (SecurityContextHolder.getContext().authentication == null) {
-                val cacheKey = "user:$userId"
+            // A. Check the Redis Desk for the User
+            var user = redisTemplate.opsForValue().get(cacheKey) as? User
 
-                // A. Check the Redis Desk for the User
-                var user = redisTemplate.opsForValue().get(cacheKey) as? User
+            // B. Cache Miss! Go to PostgreSQL Basement
+            if (user == null) {
+                user = userRepository.findByIdOrNull(userId)
 
-                // B. Cache Miss! Go to PostgreSQL Basement
-                if (user == null) {
-                    user = userRepository.findByIdOrNull(userId)
-
-                    if (user != null) {
-                        // Save the user to the desk for 15 minutes!
-                        redisTemplate.opsForValue().set(
-                            cacheKey,
-                            user,
-                            Duration.ofMinutes(15)
-                        )
-                    }
-                }
-
-                // C. Log them in
                 if (user != null) {
-                    if (user.status == UserStatus.BANNED) {
-                        response.sendError(HttpServletResponse.SC_FORBIDDEN, "This account is banned.")
-                        return // Immediately halt the request!
-                    }
-                    //  Map the granular strings into Spring Authorities
-                    val authorities = user.role.authorities.map { SimpleGrantedAuthority(it) }
-
-                    val authToken = UsernamePasswordAuthenticationToken(
+                    // Save the user to the desk for 15 minutes!
+                    redisTemplate.opsForValue().set(
+                        cacheKey,
                         user,
-                        null,
-                        authorities
+                        Duration.ofMinutes(15)
                     )
-                    authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
-                    SecurityContextHolder.getContext().authentication = authToken
                 }
             }
+
+            // C. Log them in
+            if (user != null) {
+                if (user.status == UserStatus.BANNED) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "This account is banned.")
+                    return // Immediately halt the request!
+                }
+                //  Map the granular strings into Spring Authorities
+                val authorities = user.role.authorities.map { SimpleGrantedAuthority(it) }
+
+                val authToken = UsernamePasswordAuthenticationToken(
+                    user,
+                    null,
+                    authorities
+                )
+                authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
+                SecurityContextHolder.getContext().authentication = authToken
+            }
+
         }
         filterChain.doFilter(request, response)
     }
@@ -3239,7 +3257,7 @@ class AuthServiceImpl(
                 googleClientId,
                 googleClientSecret,
                 serverAuthCode,
-                Constants.GOOGLEAPI_SLASH_OAUTH2PLAYGROUND // CRITICAL: Must be an empty string "" for Android Native flows!
+                "" // CRITICAL: Must be an empty string "" for Android Native flows!
             ).execute()
 
             // Extract the permanent Refresh Token
@@ -3485,21 +3503,34 @@ class GameServiceImpl(
     private val logger = LoggerFactory.getLogger(javaClass)
 
     @Retryable(
-        retryFor = [RestClientException::class, SocketException::class],
+        retryFor = [
+            RestClientException::class,
+            SocketException::class,
+            org.springframework.dao.DataIntegrityViolationException::class
+        ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
     override suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity> {
         val targetCategory = DealCategory.valueOf(category)
-        val pageRequest = PageRequest.of(page, size)
+//        val pageRequest = PageRequest.of(page, size)
+//        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
+        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
-        if (cachedPage.hasContent()) return cachedPage
+
+//        if (cachedPage.content.size == size) return cachedPage
+        // Trick Spring into keeping 'last: false' so Android keeps scrolling!
+        if (cachedPage.content.size == size) {
+            val fakeTotalCount = ((page + 1) * size + 1).toLong()
+            return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+        }
 
         val offset = page * size
         val sortParam = if (targetCategory == DealCategory.HOT_DEALS) "-hot" else "-cut"
 
-        val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
+//        val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
+        val response = itadClient.getDeals("IN", sortParam, "61,35,16", size, offset)
 
         val fetchedEntities = response.list.map { it.toEntity(targetCategory) }
         val savedEntities = mergeAndSaveGames(fetchedEntities)
@@ -3514,21 +3545,32 @@ class GameServiceImpl(
     }
 
     @Retryable(
-        retryFor = [RestClientException::class, SocketException::class],
+        retryFor = [
+            RestClientException::class,
+            SocketException::class,
+            org.springframework.dao.DataIntegrityViolationException::class // Add this!
+        ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
     override suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity> {
         val targetCategory = if (platformId == 2) DealCategory.MAC_COMPATIBLE else DealCategory.LINUX_COMPATIBLE
-        val pageRequest = PageRequest.of(page, size)
+//        val pageRequest = PageRequest.of(page, size)
+//        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
+        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
-        if (cachedPage.hasContent()) return cachedPage
+//        if (cachedPage.hasContent()) return cachedPage
 
-        val offset = page * size
+        if (cachedPage.content.size == size) {
+            val fakeTotalCount = ((page + 1) * size + 1).toLong()
+            return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+        }
+
         val overFetchSize = size * 4
+        val offset = page * overFetchSize
 
-        val response = itadClient.getDeals("IN", "-hot", listOf(61, 35, 16), overFetchSize, offset)
+        val response = itadClient.getDeals("IN", "-hot", "61,35,16", overFetchSize, offset)
 
         val filteredDeals = response.list.filter { deal ->
             deal.deal.platforms?.any { it.id == platformId } == true
@@ -3547,7 +3589,11 @@ class GameServiceImpl(
     }
 
     @Retryable(
-        retryFor = [RestClientException::class, SocketException::class],
+        retryFor = [
+            RestClientException::class,
+            SocketException::class,
+            org.springframework.dao.DataIntegrityViolationException::class // Add this!
+        ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
@@ -3555,7 +3601,10 @@ class GameServiceImpl(
         val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "expectedReleaseDate"))
 
         val cachedPage = gameRepository.findByCategoriesContaining(DealCategory.MOST_ANTICIPATED, pageRequest)
-        if (cachedPage.hasContent()) return@coroutineScope cachedPage
+        if (cachedPage.content.size == size) {
+            val fakeTotalCount = ((page + 1) * size + 1).toLong()
+            return@coroutineScope PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+        }
 
         val offset = page * size
         val currentUnixTime = System.currentTimeMillis() / 1000
@@ -3714,10 +3763,12 @@ class GameServiceImpl(
     private fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
         if (fetchedGames.isEmpty()) return emptyList()
 
-        val gameIds = fetchedGames.map { it.id }
+        val uniqueEntities = fetchedGames.distinctBy { it.id }
+
+        val gameIds = uniqueEntities.map { it.id }
         val existingGames = gameRepository.findAllById(gameIds).associateBy { it.id }
 
-        val gamesToSave = fetchedGames.map { newGame ->
+        val gamesToSave = uniqueEntities.map { newGame ->
             val existingGame = existingGames[newGame.id]
             if (existingGame != null) {
                 newGame.categories.addAll(existingGame.categories)
@@ -4236,8 +4287,8 @@ spring:
 jwt:
   # Uses the environment variable if present, falls back to your dev key locally
   secret-key: ${JWT_SECRET_KEY:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
-  access-token-expiration: 86400000
-  refresh-token-expiration: 604800000
+  access-token-expiration: ${ACCESS_TOKEN_EXPIRATION:900000}
+  refresh-token-expiration: ${REFRESH_TOKEN_EXPIRATION:604800000}
 
 # External Third Party APIs (Perfectly structured for AWS environment variable injection)
 google:

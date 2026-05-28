@@ -16,6 +16,8 @@ import com.treasure.treasurebackend.util.toEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
@@ -39,6 +41,9 @@ class GameServiceImpl(
     private val redisTemplate: StringRedisTemplate
 ) : GameService {
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    // THE LOCK: Prevents simultaneous database inserts
+    private val saveMutex = Mutex()
 
     @Retryable(
         retryFor = [
@@ -298,40 +303,48 @@ class GameServiceImpl(
         return@coroutineScope gameRepository.save(enrichedGame)
     }
 
-    private fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
+    private suspend fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
         if (fetchedGames.isEmpty()) return emptyList()
 
         val uniqueEntities = fetchedGames.distinctBy { it.id }
 
-        val gameIds = uniqueEntities.map { it.id }
-        val existingGames = gameRepository.findAllById(gameIds).associateBy { it.id }
+        return saveMutex.withLock {
+            val gameIds = uniqueEntities.map { it.id }
 
-        val gamesToSave = uniqueEntities.map { newGame ->
-            val existingGame = existingGames[newGame.id]
-            if (existingGame != null) {
-                newGame.categories.addAll(existingGame.categories)
+            // Because they wait in line, this fetch is always 100% accurate!
+            val existingGames = gameRepository.findAllById(gameIds).associateBy { it.id }
 
-                if (existingGame.lastEnrichedAt != null) {
-                    newGame.description = existingGame.description ?: newGame.description
-                    newGame.developer = existingGame.developer ?: newGame.developer
-                    newGame.publisher = existingGame.publisher ?: newGame.publisher
-                    newGame.franchise = existingGame.franchise ?: newGame.franchise
-                    newGame.releaseDate = existingGame.releaseDate ?: newGame.releaseDate
-                    newGame.maturityRating = existingGame.maturityRating ?: newGame.maturityRating
-                    newGame.trailerUrl = existingGame.trailerUrl ?: newGame.trailerUrl
-                    newGame.screenshots = existingGame.screenshots?.takeIf { it.isNotEmpty() } ?: newGame.screenshots
-                    newGame.genres = existingGame.genres?.takeIf { it.isNotEmpty() } ?: newGame.genres
-                    newGame.systemRequirements =
-                        existingGame.systemRequirements?.takeIf { it.isNotEmpty() } ?: newGame.systemRequirements
-                    newGame.otherStores = existingGame.otherStores?.takeIf { it.isNotEmpty() } ?: newGame.otherStores
+            val gamesToSave = uniqueEntities.map { newGame ->
+                val existingGame = existingGames[newGame.id]
+                if (existingGame != null) {
+                    newGame.categories.addAll(existingGame.categories)
 
-                    newGame.lastEnrichedAt = existingGame.lastEnrichedAt
+                    if (existingGame.lastEnrichedAt != null) {
+                        newGame.description = existingGame.description ?: newGame.description
+                        newGame.developer = existingGame.developer ?: newGame.developer
+                        newGame.publisher = existingGame.publisher ?: newGame.publisher
+                        newGame.franchise = existingGame.franchise ?: newGame.franchise
+                        newGame.releaseDate = existingGame.releaseDate ?: newGame.releaseDate
+                        newGame.maturityRating = existingGame.maturityRating ?: newGame.maturityRating
+                        newGame.trailerUrl = existingGame.trailerUrl ?: newGame.trailerUrl
+                        newGame.screenshots =
+                            existingGame.screenshots?.takeIf { it.isNotEmpty() } ?: newGame.screenshots
+                        newGame.genres = existingGame.genres?.takeIf { it.isNotEmpty() } ?: newGame.genres
+                        newGame.systemRequirements =
+                            existingGame.systemRequirements?.takeIf { it.isNotEmpty() } ?: newGame.systemRequirements
+                        newGame.otherStores =
+                            existingGame.otherStores?.takeIf { it.isNotEmpty() } ?: newGame.otherStores
+
+                        newGame.lastEnrichedAt = existingGame.lastEnrichedAt
+                    }
                 }
+                newGame
             }
-            newGame
-        }
 
-        return gameRepository.saveAll(gamesToSave)
+            // Spring Data JPA's saveAll() acts as an Upsert (Insert if new, Update if existing).
+            // With the Mutex protecting it, this is now bulletproof.
+            return@withLock gameRepository.saveAll(gamesToSave)
+        }
     }
 
     override fun cleanSteamHtml(html: String?): String? {

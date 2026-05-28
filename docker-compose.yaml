@@ -227,7 +227,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 30M # Lowered (Redis uses almost nothing)
+          memory: 50M # Lowered (Redis uses almost nothing)
 
   # 🐇 RabbitMQ Message Broker
   rabbitmq:
@@ -245,7 +245,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 150M # Lowered Erlang VM cap
+          memory: 200M # Lowered Erlang VM cap
 
 volumes:
   redis_treasure_vol:
