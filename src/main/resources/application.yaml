@@ -44,8 +44,8 @@ control:
   super-admin-email: ${SUPER_ADMIN_USER_ID}
 
 rate-limit:
-  capacity: 5
-  refill: 2
+  capacity: 30
+  refill: 10
 
 management:
   endpoints:
@@ -58,7 +58,11 @@ management:
       roles: "ADMIN"
 
 
-
+  flyway:
+    enabled: true
+    url: ${SPRING_DATASOURCE_URL}
+    user: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
 
 
 #server:

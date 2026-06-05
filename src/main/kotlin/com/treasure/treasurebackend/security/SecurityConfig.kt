@@ -1,6 +1,7 @@
 package com.treasure.treasurebackend.security
 
 import jakarta.servlet.DispatcherType
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
@@ -22,6 +23,11 @@ class SecurityConfig(
         return http
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .exceptionHandling { exceptions ->
+                exceptions.authenticationEntryPoint { _, response, _ ->
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token expired or missing")
+                }
+            }
             .authorizeHttpRequests { auth ->
                 // 🟢 PUBLIC ENDPOINTS (No token required)
                 // Since context-path is /api/v1 globally, we only match the route after it.
