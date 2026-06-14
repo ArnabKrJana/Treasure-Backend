@@ -1,22 +1,23 @@
-# application-local.yml
-
 spring:
   datasource:
-    # Use the Docker Compose service name 'treasure-db' instead of localhost or AWS RDS URL
-    url: jdbc:postgresql://postgres:5432/treasure_db
-    username: postgres
-    password: password
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   data:
     redis:
-      # Use the Docker Compose service name 'treasure-redis'
-      host: redis
-      port: 6379
+      host: ${SPRING_DATA_REDIS_HOST}
+      port: ${SPRING_DATA_REDIS_PORT}
+
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST}
+    username: ${SPRING_RABBITMQ_USERNAME}
+    password: ${SPRING_RABBITMQ_PASSWORD}
 
   jpa:
     hibernate:
-      ddl-auto: validate # Let Flyway handle migrations
+      ddl-auto: update # Handy for local dev
     show-sql: true
     properties:
       hibernate:
@@ -24,22 +25,6 @@ spring:
 
   flyway:
     enabled: true
-    url: jdbc:postgresql://postgres:5432/treasure_db
-    user: postgres
-    password: password
-
-# --- EXTERNAL API KEYS (Keep these empty or place dummy values here,
-# you will inject the real ones via your .env file) ---
-api:
-  itad:
-    key: ${ITAD_API_KEY}
-  igdb:
-    client-id: ${IGDB_CLIENT_ID}
-    client-secret: ${IGDB_CLIENT_SECRET}
-  steam:
-    key: ${STEAM_API_KEY}
-
-jwt:
-  secret: ${JWT_SECRET}
-  expiration: 86400000 # 1 day
-  refresh-expiration: 604800000 # 7 days
+    url: ${SPRING_DATASOURCE_URL}
+    user: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}

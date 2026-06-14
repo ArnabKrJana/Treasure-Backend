@@ -1,5 +1,6 @@
 package com.treasure.treasurebackend.service.impl
 
+import com.google.api.client.auth.oauth2.TokenResponseException
 import com.google.api.client.googleapis.auth.oauth2.GoogleRefreshTokenRequest
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
@@ -11,6 +12,7 @@ import com.treasure.treasurebackend.entity.DriveSyncLog
 import com.treasure.treasurebackend.entity.User
 import com.treasure.treasurebackend.entity.enums.SyncStatus
 import com.treasure.treasurebackend.repository.DriveSyncLogRepository
+import com.treasure.treasurebackend.repository.UserRepository
 import com.treasure.treasurebackend.service.DriveSyncService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +26,7 @@ import org.springframework.web.client.RestClient
 class DriveSyncServiceImpl(
     private val driveSyncLogRepository: DriveSyncLogRepository,
     private val googleDriveClient: GoogleDriveApiClient,
+    private val userRepository: UserRepository,
     private val rabbitTemplate: RabbitTemplate, // INJECTED
     restClientBuilder: RestClient.Builder,
     @Value("\${google.client-id}") private val googleClientId: String,
@@ -73,7 +76,6 @@ class DriveSyncServiceImpl(
         if (task.status != SyncStatus.PENDING) return@withContext
 
         try {
-            // This will no longer crash because the User was already fetched!
             val refreshToken = task.user.googleRefreshToken
                 ?: throw Exception("User revoked Drive access or token is missing.")
 
@@ -106,15 +108,44 @@ class DriveSyncServiceImpl(
                 throw Exception("Google Drive API failed: ${uploadResponse.statusCode}")
             }
 
+        } catch (e: TokenResponseException) {
+            if (e.details?.error == "invalid_grant") {
+                logger.error("Google Drive token revoked for User ${task.user.id}. Wiping token.")
+
+                // 1. Wipe the dead token & unlink the drive
+                task.user.googleRefreshToken = null
+                task.user.driveLinked = false
+                userRepository.save(task.user)
+
+                // 2. Mark the task as permanently FAILED with our specific flag
+                task.status = SyncStatus.FAILED
+                task.errorMessage = "AUTH_REVOKED"
+                driveSyncLogRepository.save(task)
+
+                // NOTE: We DO NOT throw 'e' here. We want RabbitMQ to drop this message completely.
+            } else {
+                // Other Google API auth errors (e.g., temporary Google outage)
+                logger.error("Google API Error for GameID ${task.gameId}. Triggering Retry.", e)
+                task.errorMessage = e.message?.take(250)
+                driveSyncLogRepository.save(task)
+                throw e // Throw so RabbitMQ retries 2s -> 4s -> DLQ
+            }
         } catch (e: Exception) {
-            // CRITICAL: We MUST throw the exception here!
-            // If we swallow it, RabbitMQ assumes success and deletes the message.
-            // By throwing it, Spring AMQP catches it and triggers the 2s -> 4s Backoff logic.
+            // Standard network or processing failure
             logger.error("Failed to sync image for GameID ${task.gameId}. Triggering Retry/DLQ.", e)
             task.errorMessage = e.message?.take(250)
             driveSyncLogRepository.save(task)
-            throw e
+            throw e // Throw so RabbitMQ retries 2s -> 4s -> DLQ
         }
+        //        catch (e: Exception) {
+//            // CRITICAL: We MUST throw the exception here!
+//            // If we swallow it, RabbitMQ assumes success and deletes the message.
+//            // By throwing it, Spring AMQP catches it and triggers the 2s -> 4s Backoff logic.
+//            logger.error("Failed to sync image for GameID ${task.gameId}. Triggering Retry/DLQ.", e)
+//            task.errorMessage = e.message?.take(250)
+//            driveSyncLogRepository.save(task)
+//            throw e
+//        }
     }
 
     override suspend fun markTaskAsFailed(logId: Long) = withContext(Dispatchers.IO) {

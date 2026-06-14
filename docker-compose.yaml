@@ -5,37 +5,67 @@ services:
     container_name: treasure-backend-app
     restart: always
     ports:
-      - "80:8080"
+      - "80:8080" # Maps local/AWS port 80 to container 8080
     environment:
-      - SPRING_PROFILES_ACTIVE=prod
-      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL}
-      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME}
-      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
+      # Change this to 'local' in your .env file when testing on your laptop
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+
+      # Now that Postgres is inside Docker, we don't need external AWS RDS URLs
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=password
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_USERNAME=myuser
       - SPRING_RABBITMQ_PASSWORD=secret
-      - GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
-      - GOOGLE_WEB_CLIENT_SECRET=${GOOGLE_WEB_CLIENT_SECRET}
-      - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
-      - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
-      - ITAD_API_KEY=${ITAD_API_KEY}
-      - SUPER_ADMIN_USER_ID=${SUPER_ADMIN_USER_ID}
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - TZ=Asia/Kolkata
+    env_file:
+      - .env
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_started
     deploy:
       resources:
         limits:
-          memory: 450M # Safely lowered
+          memory: 450M # Strict cap for the Spring Boot container
+
+  # 🐘 PostgreSQL Database
+  postgres:
+    image: postgres:latest
+    container_name: treasure-postgres
+    restart: always
+    environment:
+      - POSTGRES_DB=treasure_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - TZ=Asia/Kolkata
+    ports:
+      - "5432:5432"
+    volumes:
+      # EXACT volume path preserved as requested
+      - postgres_treasure_vol:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 350M
 
   # 🛑 Redis Cache Engine
   redis:
     image: redis:latest
     container_name: treasure-redis
     restart: always
+    environment:
+      - TZ=Asia/Kolkata
     ports:
       - "6379:6379"
     volumes:
@@ -48,7 +78,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 50M # Lowered (Redis uses almost nothing)
+          memory: 50M # Redis uses almost nothing
 
   # 🐇 RabbitMQ Message Broker
   rabbitmq:
@@ -66,111 +96,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 200M # Lowered Erlang VM cap
+          memory: 250M
 
 volumes:
+  postgres_treasure_vol:
   redis_treasure_vol:
   rabbitmq_treasure_vol:
-
-
-#services:
-#  # ⚙️ Spring Boot Backend
-#  treasure-backend:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#    container_name: treasure-backend-app
-#    ports:
-#      - "8080:8080"
-#    environment:
-#      # Tell Spring Boot to use the local profile
-#      - SPRING_PROFILES_ACTIVE=local
-#
-#      # Database Connections (Pointing to the local container names)
-#      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/treasure_db?options=-c%20timezone=Asia/Kolkata
-#      - SPRING_DATASOURCE_USERNAME=postgres
-#      - SPRING_DATASOURCE_PASSWORD=password
-#
-#      # Redis Connection
-#      - SPRING_DATA_REDIS_HOST=redis
-#      - SPRING_DATA_REDIS_PORT=6379
-#
-#      # RabbitMQ Connection (For Drive Sync Workers)
-#      - SPRING_RABBITMQ_HOST=rabbitmq
-#      - SPRING_RABBITMQ_PORT=5672
-#      - SPRING_RABBITMQ_USERNAME=myuser
-#      - SPRING_RABBITMQ_PASSWORD=secret
-#
-#      # Timezone
-#      - TZ=Asia/Kolkata
-#
-#    # Inject API Keys from the .env file in the same directory
-#    env_file:
-#      - .env
-#
-#    # Wait for databases to be healthy before starting Spring Boot
-#    depends_on:
-#      postgres:
-#        condition: service_healthy
-#      redis:
-#        condition: service_healthy
-#      rabbitmq:
-#        condition: service_started
-#
-#  # 🐘 PostgreSQL Database
-#  postgres:
-#    image: postgres:latest
-#    container_name: treasure-postgres
-#    restart: always
-#    environment:
-#      - POSTGRES_DB=treasure_db
-#      - POSTGRES_USER=postgres
-#      - POSTGRES_PASSWORD=password
-#      - TZ=Asia/Kolkata
-#    ports:
-#      - "5432:5432"
-#    volumes:
-#      # As requested, kept your exact volume path
-#      - postgres_treasure_vol:/var/lib/postgresql
-#    healthcheck:
-#      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_db"]
-#      interval: 5s
-#      timeout: 5s
-#      retries: 5
-#
-#  # 🟥 Redis Cache
-#  redis:
-#    image: redis:latest
-#    container_name: treasure-redis
-#    restart: always
-#    environment:
-#      - TZ=Asia/Kolkata
-#    ports:
-#      - "6379:6379"
-#    volumes:
-#      - redis_treasure_vol:/data
-#    healthcheck:
-#      test: ["CMD", "redis-cli", "ping"]
-#      interval: 5s
-#      timeout: 5s
-#      retries: 5
-#
-#  # 🐇 RabbitMQ Message Broker
-#  rabbitmq:
-#    image: rabbitmq:management-alpine
-#    container_name: treasure-rabbitmq
-#    restart: always
-#    ports:
-#      - "5672:5672"   # AMQP protocol port
-#      - "15672:15672" # Management UI port
-#    environment:
-#      - RABBITMQ_DEFAULT_USER=myuser
-#      - RABBITMQ_DEFAULT_PASS=secret
-#    volumes:
-#      - rabbitmq_treasure_vol:/var/lib/rabbitmq
-#
-## 📦 Persistent Volumes
-#volumes:
-#  postgres_treasure_vol:
-#  redis_treasure_vol:
-#  rabbitmq_treasure_vol:
