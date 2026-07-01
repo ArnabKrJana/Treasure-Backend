@@ -13,6 +13,9 @@
   <img src="https://img.shields.io/badge/Spring_Boot-4.1.0-6DB33F?logo=springboot&logoColor=white">
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg">
+  <a href="https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5">
+  <img src="https://img.shields.io/badge/GitHub-Download_APK-181717?style=for-the-badge&logo=github&logoColor=white">
+</a>
 </p>
 
 ---
@@ -74,7 +77,7 @@ https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5
 &nbsp;
 <img src="assets/icons/postgres.png" height="38">
 &nbsp;
-<img src="assets/icons/flyway.png" height="38">
+<img src="assets/icons/flyway.webp" height="38">
 
 </p>
 
@@ -93,11 +96,11 @@ https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5
 
 <img src="assets/icons/redis.png" height="38">
 &nbsp;
-<img src="assets/icons/rabbitmq.png" height="38">
+<img src="assets/icons/rabbitmq.svg" height="38">
 &nbsp;
-<img src="assets/icons/docker.png" height="38">
+<img src="assets/icons/docker.svg" height="38">
 &nbsp;
-<img src="assets/icons/aws.png" height="38">
+<img src="assets/icons/aws.svg" height="38">
 
 </p>
 
@@ -113,9 +116,9 @@ https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5
 
 <p align="left">
 
-<img src="assets/icons/jwt.png" height="38">
+<img src="assets/icons/jwt.svg" height="38">
 &nbsp;
-<img src="assets/icons/google.png" height="38">
+<img src="assets/icons/google.svg" height="38">
 &nbsp;
 <img src="assets/icons/bucket4j.png" height="38">
 
@@ -131,7 +134,7 @@ https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5
 
 <p align="left">
 
-<img src="assets/icons/swagger.png" height="38">
+<img src="assets/icons/Swagger.svg" height="38">
 
 </p>
 
@@ -145,113 +148,52 @@ https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5
 
 # 📸 Preview
 
-> Replace with your screenshots.
-
 <p align="center">
 
-<img src="assets/screenshots/swagger.png" width="48%">
-<img src="assets/screenshots/docker.png" width="48%">
-
-<br><br>
-
-<img src="assets/screenshots/postman.png" width="48%">
-<img src="assets/screenshots/dashboard.png" width="48%">
+<img src="assets/screenshots/screenshot_1.png" width="30%">
+<img src="assets/screenshots/screenshot_2.png" width="30%">
+<img src="assets/screenshots/screenshot_3.png" width="30%">
 
 </p>
 
 ---
-
-# 🏗 System Architecture
-
-<p align="center">
-
-<img src="assets/architecture.png" width="100%">
-
-</p>
 
 ```mermaid
-graph TD
+flowchart TB
 
-A[Android App]
-A --> B[Spring Boot Backend]
+    Android["📱 Treasure Android"]
+    Backend["🌐 Spring Boot Backend"]
 
-B --> C[(PostgreSQL)]
-B --> D[(Redis)]
-B --> E[RabbitMQ)]
+    Android -->|HTTPS + JWT| Backend
 
-B --> F[ITAD]
-B --> G[Steam]
-B --> H[IGDB]
-B --> I[Google Drive]
+    Backend --> DB[(🐘 PostgreSQL)]
+    Backend --> Cache[(⚡ Redis)]
+    Backend --> MQ["🐇 RabbitMQ"]
 
+    Backend --> ITAD["🎮 ITAD"]
+    Backend --> Steam["🚂 Steam"]
+    Backend --> IGDB["🕹 IGDB"]
+    Backend --> Drive["☁ Google Drive"]
 ```
-
----
-
-# ⚙ Request Flow
-
-```text
-Android App
-      │
-      ▼
-Spring Boot REST API
-      │
- ┌────┼───────────────┐
- ▼    ▼               ▼
-ITAD Steam         IGDB
-      │
-      ▼
-Merge + Normalize
-      │
-      ▼
- PostgreSQL Cache
-      │
-      ▼
- JSON Response
-```
-
----
-
 # 📂 Project Structure
 
 ```text
-src
-├── config
-├── controller
-├── service
-├── repository
-├── security
-├── entity
-├── dto
-├── client
-├── mapper
-├── interceptor
-├── scheduler
-└── util
+src/main/kotlin/com/treasure/treasurebackend
+│
+├── client/          External API integrations (Steam, ITAD, IGDB, Google Drive)
+├── config/          Spring Boot configurations
+├── controller/      REST Controllers
+├── dto/             Request & Response DTOs
+├── entity/          JPA Entities
+├── exception/       Global Exception Handling
+├── interceptor/     Request Interceptors
+├── job/             Scheduled Jobs & Background Tasks
+├── listener/        RabbitMQ Consumers
+├── repository/      Spring Data JPA Repositories
+├── security/        JWT, OAuth2 & Security Filters
+├── service/         Business Logic
+└── util/            Helpers, Constants & Utilities
 ```
-
----
-
-# 🚀 Running Locally
-
-```bash
-git clone https://github.com/ArnabKrJana/Treasure-Backend.git
-
-cd Treasure-Backend
-
-docker compose up --build
-```
-
-The Docker Compose setup provisions:
-
-- Spring Boot Backend
-- PostgreSQL
-- Redis
-- RabbitMQ
-
-allowing the complete backend stack to run with a single command. The repository includes a multi-stage Docker build, Flyway migrations, Redis integration, RabbitMQ messaging, Spring Retry, and scheduling support. :contentReference[oaicite:0]{index=0}
-
----
 
 # 📄 License
 
@@ -261,6 +203,6 @@ MIT License.
 
 <p align="center">
 
-Built with ❤️ using Kotlin & Spring Boot
+Built with ❤️ by Arnab Kumar Jana
 
 </p>
