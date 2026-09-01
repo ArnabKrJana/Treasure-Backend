@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Spring_Boot-4.1.0-6DB33F?logo=springboot&logoColor=white">
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg">
-  <a href="https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5">
+  <a href="https://github.com/ArnabKrJana/Treasure-gamedeals/tags">
   <img src="https://img.shields.io/badge/GitHub-Download_APK-181717?style=for-the-badge&logo=github&logoColor=white">
 </a>
 </p>
@@ -45,7 +45,7 @@ https://github.com/ArnabKrJana/Treasure-gamedeals
 
 ### Download Latest APK
 
-https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/v1.0.0-beta5
+[https://github.com/ArnabKrJana/Treasure-gamedeals/releases/tag/](https://github.com/ArnabKrJana/Treasure-gamedeals/tags)
 
 ---
 
@@ -167,13 +167,13 @@ flowchart TB
     Android -->|HTTPS + JWT| Backend
 
     Backend --> DB[(🐘 PostgreSQL)]
-    Backend --> Cache[(⚡ Redis)]
-    Backend --> MQ["🐇 RabbitMQ"]
+Backend --> Cache[(⚡ Redis)]
+Backend --> MQ["🐇 RabbitMQ"]
 
-    Backend --> ITAD["🎮 ITAD"]
-    Backend --> Steam["🚂 Steam"]
-    Backend --> IGDB["🕹 IGDB"]
-    Backend --> Drive["☁ Google Drive"]
+Backend --> ITAD["🎮 ITAD"]
+Backend --> Steam["🚂 Steam"]
+Backend --> IGDB["🕹 IGDB"]
+Backend --> Drive["☁ Google Drive"]
 ```
 # 📂 Project Structure
 
