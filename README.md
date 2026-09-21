@@ -20,24 +20,24 @@
 
 ---
 
-# ✨ Overview
+# Overview
 
 Treasure Backend is a **Backend-for-Frontend (BFF)** built specifically for the Treasure Android application.
 
 Instead of allowing the mobile application to communicate directly with multiple third-party services, the backend acts as an **API aggregation layer**, combining data from **IsThereAnyDeal**, **IGDB**, and the **Steam Storefront API** into a single optimized response.
 
-It also manages authentication, caching, cloud synchronization, asynchronous workloads, and persistence, enabling the Android client to remain lightweight, secure, and offline-first.
+It also manages authentication, caching, persistence, and asynchronous asset processing, while providing the APIs required for the Android client's offline-first architecture.
 
 ---
 
-# 📱 Companion Project
+# Companion Project
 
 This repository powers the Treasure Android application.
 
 | Repository | Description |
 |------------|-------------|
-| 📱 **Treasure Android** | Jetpack Compose client consuming this backend |
-| 🌐 **Treasure Backend** | Spring Boot Backend-for-Frontend *(Current Repository)* |
+| **Treasure Android** | Jetpack Compose client consuming this backend |
+| **Treasure Backend** | Spring Boot Backend-for-Frontend *(Current Repository)* |
 
 ### Android Repository
 
@@ -49,23 +49,41 @@ https://github.com/ArnabKrJana/Treasure-gamedeals
 
 ---
 
-# 🚀 Core Features
+# Core Features
 
-- 🎮 Aggregates ITAD, Steam and IGDB into one unified REST API.
-- 🔐 JWT Authentication with Refresh Token support.
-- 🔑 Google OAuth2 authentication.
-- ☁ Google Drive synchronization.
-- 📦 Offline-first API designed for Android Paging 3.
-- ⚡ Redis caching to reduce external API usage.
-- 📨 RabbitMQ powered asynchronous processing.
-- 🛡 Distributed Rate Limiting using Bucket4j + Redis.
-- 🔄 Automatic retry strategy using Spring Retry.
-- 📑 Interactive Swagger/OpenAPI documentation.
-- 🐳 Fully containerized using Docker Compose.
+- Aggregates ITAD, Steam and IGDB into one unified REST API.
+- JWT Authentication with Refresh Token support.
+- Google OAuth2 authentication.
+- Google Drive asset synchronization for game wallpapers.
+- APIs designed for the Android client's offline-first Paging 3 architecture.
+- Redis caching to reduce repeated external API usage.
+- RabbitMQ powered asynchronous wallpaper download and Google Drive upload pipeline.
+- Scheduled backend price refresh from external game APIs, with Android WorkManager requesting updated prices.
+- Distributed Rate Limiting using Bucket4j + Redis.
+- Automatic retry strategy using Spring Retry.
+- Interactive Swagger/OpenAPI documentation.
+- Fully containerized using Docker Compose.
+
+### Key Backend Workflows
+
+**Wishlist synchronization**
+- Wishlist changes are synchronized through direct HTTPS requests between the Android client and backend.
+- RabbitMQ is not used for wishlist synchronization.
+
+**Game price synchronization**
+- Android `WorkManager` periodically requests the backend for the latest prices of wishlisted games.
+- Backend scheduled jobs run at different intervals/tiers and pull fresh game data from external APIs.
+- Updated prices are then returned to the Android client through the normal HTTP API flow.
+
+**Wallpaper / Google Drive pipeline**
+- Wallpaper processing is handled asynchronously through RabbitMQ.
+- The backend publishes wallpaper-processing jobs to RabbitMQ.
+- A worker consumes the jobs, downloads the required game wallpaper/assets, and uploads them to Google Drive.
+- Retry and Dead-Letter Exchange handling are used for failed asynchronous processing.
 
 ---
 
-# 🛠 Technology Stack
+# Technology Stack
 
 ## Backend
 
@@ -146,7 +164,7 @@ https://github.com/ArnabKrJana/Treasure-gamedeals
 
 ---
 
-# 📸 Preview
+# Preview
 
 <p align="center">
 
@@ -161,21 +179,34 @@ https://github.com/ArnabKrJana/Treasure-gamedeals
 ```mermaid
 flowchart TB
 
-    Android["📱 Treasure Android"]
-    Backend["🌐 Spring Boot Backend"]
+    Android["Treasure Android"]
+    Backend["Spring Boot Backend"]
+    DB[(PostgreSQL)]
+    Cache[(Redis)]
+    MQ["RabbitMQ"]
+    Worker["Asset Worker"]
+    ITAD["ITAD"]
+    Steam["Steam"]
+    IGDB["IGDB"]
+    Drive["Google Drive"]
 
     Android -->|HTTPS + JWT| Backend
 
-    Backend --> DB[(🐘 PostgreSQL)]
-Backend --> Cache[(⚡ Redis)]
-Backend --> MQ["🐇 RabbitMQ"]
+    Backend --> DB
+    Backend --> Cache
 
-Backend --> ITAD["🎮 ITAD"]
-Backend --> Steam["🚂 Steam"]
-Backend --> IGDB["🕹 IGDB"]
-Backend --> Drive["☁ Google Drive"]
+    Backend -->|Wallpaper job| MQ
+    MQ -->|Async asset processing| Worker
+    Worker -->|Download wallpaper| ITAD
+    Worker -->|Upload asset| Drive
+
+    Backend -->|Scheduled price refresh| ITAD
+    Backend -->|Scheduled price refresh| Steam
+    Backend -->|Scheduled metadata/price refresh| IGDB
+
+    Android -->|WorkManager price request| Backend
 ```
-# 📂 Project Structure
+# Project Structure
 
 ```text
 src/main/kotlin/com/treasure/treasurebackend
@@ -195,7 +226,7 @@ src/main/kotlin/com/treasure/treasurebackend
 └── util/            Helpers, Constants & Utilities
 ```
 
-# 📄 License
+# License
 
 MIT License.
 
@@ -203,6 +234,6 @@ MIT License.
 
 <p align="center">
 
-Built with ❤️ by Arnab Kumar Jana
+Built by Arnab Kumar Jana
 
 </p>
