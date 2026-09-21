@@ -197,7 +197,7 @@ flowchart TB
 
     Backend -->|Wallpaper job| MQ
     MQ -->|Async asset processing| Worker
-    Worker -->|Download wallpaper| ITAD
+    Worker -->|Download wallpaper| Steam
     Worker -->|Upload asset| Drive
 
     Backend -->|Scheduled price refresh| ITAD
