@@ -7,6 +7,43 @@ import jakarta.persistence.*
 import org.hibernate.proxy.HibernateProxy
 import java.time.Instant
 
+/**
+ * Core JPA entity representing a video game title in the Treasure catalog.
+ *
+ * Persists comprehensive game details including pricing, metadata, release schedules,
+ * dynamic categories, media assets, hardware specifications, and retailer deals. Complex
+ * collections such as screenshots, platforms, system specifications, and secondary store listings
+ * are mapped to PostgreSQL JSONB columns using Hibernate's [JdbcTypeCode] for efficient querying.
+ *
+ * Implements proxy-safe [equals] and [hashCode] to ensure proper identity equality across
+ * Hibernate persistence contexts and lazy-loading proxies.
+ *
+ * @property id Unique game identifier, typically corresponding to external catalog identifiers.
+ * @property title Primary display name of the video game.
+ * @property thumbnail URL pointing to the game's promotional thumbnail or cover image.
+ * @property primaryStore Identifier or name of the primary digital storefront (e.g., Steam).
+ * @property originalPrice Original regular retail price (MSRP) before discounts.
+ * @property currentPrice Current active selling or discounted price.
+ * @property discountPercent Percentage markdown calculated between original and current price.
+ * @property upVotes Aggregated user review sentiment or rating summary text.
+ * @property upVoteColor Color coding indicator representing review sentiment for front-end rendering.
+ * @property expectedReleaseDate Unix epoch millisecond timestamp representing projected release date.
+ * @property hypeScore Popularity score or hype indicator calculated from community metrics.
+ * @property description Detailed synopsis or store description text of the game.
+ * @property developer Game development studio or individual creator name.
+ * @property publisher Publishing entity responsible for commercial distribution.
+ * @property franchise Intellectual property or overarching game franchise name.
+ * @property releaseDate Formatted human-readable release date string.
+ * @property maturityRating Content rating classification (e.g., ESRB or PEGI rating).
+ * @property trailerUrl URL pointing to an official video trailer (e.g., YouTube embed).
+ * @property screenshots List of high-resolution screenshot image URLs stored as JSONB.
+ * @property genres List of associated game genre classifications stored as JSONB.
+ * @property platforms List of supported operating systems and gaming platforms stored as JSONB.
+ * @property systemRequirements Minimum and recommended PC hardware requirements stored as JSONB.
+ * @property otherStores Comparison listings and discount deals available at competing digital stores stored as JSONB.
+ * @property categories Dynamic curation categories and deal classifications assigned to this game.
+ * @property lastEnrichedAt Timestamp indicating when metadata was last synchronized with third-party APIs.
+ */
 @Entity
 @Table(name = "games")
 data class GameEntity(
@@ -53,7 +90,6 @@ data class GameEntity(
     @Column(columnDefinition = "jsonb")
     var otherStores: List<StoreDeal>?,
 
-    // --- THE MAGIC TAG SET ---
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "game_categories", joinColumns = [JoinColumn(name = "game_id")])
     @Enumerated(EnumType.STRING)
@@ -62,6 +98,12 @@ data class GameEntity(
 
     var lastEnrichedAt: Instant? = null
 ) {
+    /**
+     * Determines entity equality based on database identifier identity, safely unwrapping Hibernate proxies.
+     *
+     * @param other The object to compare with this entity.
+     * @return `true` if the entities represent the same persistent record, `false` otherwise.
+     */
     final override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other == null) return false
@@ -72,17 +114,40 @@ data class GameEntity(
         return id == other.id
     }
 
+    /**
+     * Returns a consistent hash code based on the underlying persistent entity class.
+     *
+     * @return Hash code integer for this entity.
+     */
     final override fun hashCode(): Int =
         if (this is HibernateProxy) this.hibernateLazyInitializer.persistentClass.hashCode() else javaClass.hashCode()
 }
 
-// Add default values to generate a no-args constructor for Jackson
+/**
+ * Data transfer and persistence model representing a specific hardware requirement specification for a game.
+ *
+ * Includes default parameter values to supply a no-argument constructor for Jackson deserialization.
+ *
+ * @property specName Hardware specification category (e.g., "OS", "Processor", "Memory", "Graphics", "Storage").
+ * @property specValue Hardware specification requirements or details (e.g., "Windows 10 64-bit", "16 GB RAM").
+ * @property type Requirement tier classification, typically "minimum" or "recommended".
+ */
 data class SystemRequirement(
     val specName: String = "",
     val specValue: String = "",
     val type: String = ""
 )
 
+/**
+ * Data transfer and persistence model representing a pricing deal or listing from an external digital store.
+ *
+ * Includes default parameter values to supply a no-argument constructor for Jackson deserialization.
+ *
+ * @property storeName Display name of the digital storefront (e.g., "Steam", "GOG", "Epic Games Store").
+ * @property dealUrl Direct purchase or promotional link leading to the game's store page.
+ * @property originalPrice Base retail price listed at this specific storefront.
+ * @property currentPrice Active discounted or promotional price currently available at this storefront.
+ */
 data class StoreDeal(
     val storeName: String = "",
     val dealUrl: String = "",

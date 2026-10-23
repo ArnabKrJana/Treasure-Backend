@@ -8,9 +8,18 @@ import io.swagger.v3.oas.models.security.SecurityScheme
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
+/**
+ * Spring configuration defining the OpenAPI 3.0 specification metadata and Swagger UI security components.
+ */
 @Configuration
 class SwaggerConfig {
 
+    /**
+     * Configures the application's root [OpenAPI] bean, including API title, description,
+     * semantic version, and global JWT Bearer authentication scheme requirements.
+     *
+     * @return Fully configured [OpenAPI] instance.
+     */
     @Bean
     fun customOpenAPI(): OpenAPI {
         val securitySchemeName = "BearerAuth"

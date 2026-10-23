@@ -1,28 +1,37 @@
+# ==============================================================================
+# Local Container / Environment-Variable Driven Profile Configuration (`local`)
+# ==============================================================================
+
 spring:
+  # PostgreSQL Datasource Configuration
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
+  # Redis Cluster / Host Configuration
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST}
       port: ${SPRING_DATA_REDIS_PORT}
 
+  # RabbitMQ Broker Configuration
   rabbitmq:
     host: ${SPRING_RABBITMQ_HOST}
     username: ${SPRING_RABBITMQ_USERNAME}
     password: ${SPRING_RABBITMQ_PASSWORD}
 
+  # JPA & Hibernate Configuration
   jpa:
     hibernate:
-      ddl-auto: update # Handy for local dev
-    show-sql: true
+      ddl-auto: update # Automatically updates table schemas during local prototyping
+    show-sql: true     # Prints executed SQL queries to console
     properties:
       hibernate:
-        format_sql: true
+        format_sql: true # Pretty-prints SQL statements
 
+  # Flyway Schema Migration Engine
   flyway:
     enabled: true
     url: ${SPRING_DATASOURCE_URL}

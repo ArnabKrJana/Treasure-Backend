@@ -41,3 +41,14 @@ out/
 docker-compose.yaml
 *.yaml
 system.env
+
+### Environment & Deployment Artifacts ###
+.env
+*.zip
+
+### Scratch Scripts & Notes ###
+all_spring_code.txt
+extract_spring_code.py
+GoogleDriveSyncRabbitMQ.py
+drive_sync_rabbitmq_code.txt
+Raised Questions.txt

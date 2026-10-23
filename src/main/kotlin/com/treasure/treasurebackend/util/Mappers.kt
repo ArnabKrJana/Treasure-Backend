@@ -5,7 +5,17 @@ import com.treasure.treasurebackend.dto.itadResponseDto.ItadDealItemDto
 import com.treasure.treasurebackend.dto.itadResponseDto.ItadSearchItemDto
 import com.treasure.treasurebackend.entity.GameEntity
 
-// 1. ITAD Deals Mapper
+/**
+ * Maps an IsThereAnyDeal deal listing DTO ([ItadDealItemDto]) to a persistent [GameEntity].
+ *
+ * Populates core game attributes including pricing, shop name, discount percentage, promotional
+ * thumbnails, and supported platforms, while initializing detailed fields (such as system requirements
+ * and screenshots) as `null` pending subsequent Steam storefront enrichment.
+ *
+ * @receiver The [ItadDealItemDto] deal record retrieved from the ITAD API.
+ * @param categoryName The [DealCategory] to classify this deal under (e.g., HOT_DEALS, LOWEST_PRICE).
+ * @return A [GameEntity] ready for persistence or database merging.
+ */
 fun ItadDealItemDto.toEntity(categoryName: DealCategory): GameEntity {
     return GameEntity(
         id = this.id,
@@ -31,12 +41,19 @@ fun ItadDealItemDto.toEntity(categoryName: DealCategory): GameEntity {
         platforms = this.deal.platforms?.mapNotNull { it.name },
         systemRequirements = null,
         otherStores = null,
-        // Wrap the single category in a Set
         categories = mutableSetOf(categoryName)
     )
 }
 
-// 2. ITAD Search Mapper
+/**
+ * Maps an IsThereAnyDeal search candidate item DTO ([ItadSearchItemDto]) to a transient [GameEntity].
+ *
+ * Assigns fallback 0.0 pricing, default "Multiple" primary storefront designation, and tags
+ * the entity with [DealCategory.SEARCH] for caching search query results.
+ *
+ * @receiver The [ItadSearchItemDto] search result item.
+ * @return A [GameEntity] populated with search metadata and tagged with [DealCategory.SEARCH].
+ */
 fun ItadSearchItemDto.toEntity(): GameEntity {
     return GameEntity(
         id = this.id,
@@ -62,12 +79,21 @@ fun ItadSearchItemDto.toEntity(): GameEntity {
         platforms = null,
         systemRequirements = null,
         otherStores = null,
-        // Hardcode the SEARCH tag into a Set
-        categories = mutableSetOf(DealCategory.SEARCH),
+        categories = mutableSetOf(DealCategory.SEARCH)
     )
 }
 
-// 3. IGDB Mapper
+/**
+ * Maps an IGDB game data transfer object ([IgdbGameDto]) to a persistent [GameEntity].
+ *
+ * Extracts the Steam application identifier if available (external game category 1) to ensure
+ * consistency with Steam metadata enrichment. Synthesizes high-resolution cover image and artwork
+ * URLs using IGDB CDN image formatting templates, and preserves release dates and community hype metrics.
+ *
+ * @receiver The [IgdbGameDto] retrieved from the IGDB API.
+ * @param categoryName The [DealCategory] to assign to this game (e.g., MOST_ANTICIPATED).
+ * @return A [GameEntity] initialized with IGDB metadata and the specified category tag.
+ */
 fun IgdbGameDto.toEntity(categoryName: DealCategory): GameEntity {
     val steamId = this.externalGames?.find { it.category == 1 }?.uid
 
@@ -100,7 +126,6 @@ fun IgdbGameDto.toEntity(categoryName: DealCategory): GameEntity {
         platforms = this.platforms?.mapNotNull { it.name },
         systemRequirements = null,
         otherStores = null,
-        // Wrap the single category in a Set
-        categories = mutableSetOf(categoryName),
+        categories = mutableSetOf(categoryName)
     )
 }

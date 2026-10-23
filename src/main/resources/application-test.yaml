@@ -1,11 +1,17 @@
+# ==============================================================================
+# Automated Testing Profile Configuration (`test`)
+# ==============================================================================
+
 spring:
+  # In-Memory H2 Datasource for Isolated Unit & Integration Tests
   datasource:
     url: jdbc:h2:mem:treasure_test_db;DB_CLOSE_DELAY=-1
     driverClassName: org.h2.Driver
     username: sa
     password:
 
+  # JPA & Hibernate Test Lifecycle Settings
   jpa:
     hibernate:
-      ddl-auto: create-drop # Builds the DB from scratch, then drops it after the test
+      ddl-auto: create-drop # Automatically generates schema on startup and drops on shutdown
     show-sql: false

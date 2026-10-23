@@ -22,12 +22,24 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
 
+/**
+ * Concrete implementation of [DriveSyncService] managing asynchronous background synchronization
+ * of game artwork to user Google Drive storage via RabbitMQ task queues.
+ *
+ * @property driveSyncLogRepository Repository for persisting and tracking sync task status.
+ * @property googleDriveClient REST client interface for interacting with the Google Drive API.
+ * @property userRepository Repository for updating user account drive credentials upon revocation.
+ * @property rabbitTemplate AMQP template for publishing sync task messages to RabbitMQ exchange.
+ * @param restClientBuilder Builder for constructing the internal dynamic image downloader client.
+ * @property googleClientId Client ID for Google OAuth token refresh operations.
+ * @property googleClientSecret Client secret for Google OAuth token refresh operations.
+ */
 @Service
 class DriveSyncServiceImpl(
     private val driveSyncLogRepository: DriveSyncLogRepository,
     private val googleDriveClient: GoogleDriveApiClient,
     private val userRepository: UserRepository,
-    private val rabbitTemplate: RabbitTemplate, // INJECTED
+    private val rabbitTemplate: RabbitTemplate,
     restClientBuilder: RestClient.Builder,
     @Value("\${google.client-id}") private val googleClientId: String,
     @Value("\${google.client-secret}") private val googleClientSecret: String
@@ -35,6 +47,17 @@ class DriveSyncServiceImpl(
     private val logger = LoggerFactory.getLogger(javaClass)
     private val dynamicImageClient = restClientBuilder.build()
 
+    /**
+     * Enqueues an array of game image items for background synchronization.
+     *
+     * Validates that Google Drive is linked for the user, persists [DriveSyncLog] records
+     * in the database, and immediately dispatches task IDs to the configured RabbitMQ exchange.
+     *
+     * @param user The authenticated [User] owning the target Google Drive.
+     * @param items Collection of [DriveSyncItemDto] entries containing game ID and image URL.
+     * @return Confirmation message stating the number of queued images.
+     * @throws IllegalStateException If the user does not have a linked Google Drive account.
+     */
     override suspend fun queueImagesForSync(user: User, items: List<DriveSyncItemDto>): String =
         withContext(Dispatchers.IO) {
             if (!user.driveLinked || user.googleRefreshToken == null) {
@@ -51,7 +74,6 @@ class DriveSyncServiceImpl(
 
             val savedLogs = driveSyncLogRepository.saveAll(logsToSave)
 
-            // THE PRODUCER: Instantly publish the DB IDs to the Exchange
             savedLogs.forEach { log ->
                 rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, RabbitMqConfig.ROUTING_KEY, log.id)
             }
@@ -59,6 +81,13 @@ class DriveSyncServiceImpl(
             return@withContext "Successfully queued ${items.size} images for Google Drive upload."
         }
 
+    /**
+     * Queries the persistence repository for sync logs corresponding to specified game IDs for a user.
+     *
+     * @param userId Database identifier of the user.
+     * @param gameIds List of game ID strings to inspect.
+     * @return List of [DriveSyncStatusResponse] objects with current execution status.
+     */
     override suspend fun checkSyncStatus(userId: Long, gameIds: List<String>): List<DriveSyncStatusResponse> =
         withContext(Dispatchers.IO) {
             val logs = driveSyncLogRepository.findByUserIdAndGameIdIn(userId, gameIds)
@@ -71,6 +100,17 @@ class DriveSyncServiceImpl(
             }
         }
 
+    /**
+     * Processes an individual sync task by ID.
+     *
+     * Fetches the task record, exchanges the stored Google Refresh Token for an active access token,
+     * downloads the remote image bytes, and uploads the media to Google Drive.
+     *
+     * Catches and handles OAuth token revocation (`invalid_grant`) by unlinking the user's Drive account,
+     * or rethrows transient exceptions so RabbitMQ executes backoff and retry policies.
+     *
+     * @param logId Database identifier of the sync task record.
+     */
     override suspend fun processSingleSyncTask(logId: Long) = withContext(Dispatchers.IO) {
         val task = driveSyncLogRepository.findWithUserById(logId) ?: return@withContext
         if (task.status != SyncStatus.PENDING) return@withContext
@@ -112,42 +152,32 @@ class DriveSyncServiceImpl(
             if (e.details?.error == "invalid_grant") {
                 logger.error("Google Drive token revoked for User ${task.user.id}. Wiping token.")
 
-                // 1. Wipe the dead token & unlink the drive
                 task.user.googleRefreshToken = null
                 task.user.driveLinked = false
                 userRepository.save(task.user)
 
-                // 2. Mark the task as permanently FAILED with our specific flag
                 task.status = SyncStatus.FAILED
                 task.errorMessage = "AUTH_REVOKED"
                 driveSyncLogRepository.save(task)
-
-                // NOTE: We DO NOT throw 'e' here. We want RabbitMQ to drop this message completely.
             } else {
-                // Other Google API auth errors (e.g., temporary Google outage)
                 logger.error("Google API Error for GameID ${task.gameId}. Triggering Retry.", e)
                 task.errorMessage = e.message?.take(250)
                 driveSyncLogRepository.save(task)
-                throw e // Throw so RabbitMQ retries 2s -> 4s -> DLQ
+                throw e
             }
         } catch (e: Exception) {
-            // Standard network or processing failure
             logger.error("Failed to sync image for GameID ${task.gameId}. Triggering Retry/DLQ.", e)
             task.errorMessage = e.message?.take(250)
             driveSyncLogRepository.save(task)
-            throw e // Throw so RabbitMQ retries 2s -> 4s -> DLQ
+            throw e
         }
-        //        catch (e: Exception) {
-//            // CRITICAL: We MUST throw the exception here!
-//            // If we swallow it, RabbitMQ assumes success and deletes the message.
-//            // By throwing it, Spring AMQP catches it and triggers the 2s -> 4s Backoff logic.
-//            logger.error("Failed to sync image for GameID ${task.gameId}. Triggering Retry/DLQ.", e)
-//            task.errorMessage = e.message?.take(250)
-//            driveSyncLogRepository.save(task)
-//            throw e
-//        }
     }
 
+    /**
+     * Marks a sync log task as permanently failed in the database.
+     *
+     * @param logId Database identifier of the sync task record.
+     */
     override suspend fun markTaskAsFailed(logId: Long) = withContext(Dispatchers.IO) {
         val task = driveSyncLogRepository.findById(logId).orElse(null) ?: return@withContext
         task.status = SyncStatus.FAILED

@@ -1,34 +1,65 @@
+# ==============================================================================
+# Global Application Configuration (Treasure Backend)
+# ==============================================================================
+
 spring:
+  # Jackson JSON parser configuration
   jackson:
     deserialization:
       accept-empty-array-as-null-object: true
+
+  # Spring application identity
   application:
     name: Treasure-Backend
+
+  # Project Loom Virtual Threads for high-concurrency non-blocking I/O
   threads:
     virtual:
       enabled: true
 
-# The High-Capacity Rate Limits we fixed
+# ==============================================================================
+# Rate Limiting Configuration (Bucket4j + Redis)
+# ==============================================================================
 rate-limit:
-  capacity: 60
-  refill: 10
+  capacity: 60 # Burst capacity (maximum tokens per bucket)
+  refill: 10   # Token replenishment rate per second
 
+# ==============================================================================
+# Security & JWT Authentication Properties
+# ==============================================================================
 jwt:
+  # 256-bit cryptographic signing secret for HMAC-SHA
   secret-key: ${JWT_SECRET_KEY:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  # Short-lived access token TTL in milliseconds (default: 15 minutes)
   access-token-expiration: ${ACCESS_TOKEN_EXPIRATION:900000}
+  # Long-lived refresh token TTL in milliseconds (default: 7 days)
   refresh-token-expiration: ${REFRESH_TOKEN_EXPIRATION:604800000}
 
+# ==============================================================================
+# External Third-Party API Credentials
+# ==============================================================================
+
+# Google Cloud OAuth 2.0 Web Client Credentials
 google:
   client-id: ${GOOGLE_WEB_CLIENT_ID}
   client-secret: ${GOOGLE_WEB_CLIENT_SECRET}
+
+# Twitch / IGDB v4 API Client Credentials
 twitch:
   client-id: ${IGDB_CLIENT_ID}
   client-secret: ${IGDB_CLIENT_SECRET}
+
+# IsThereAnyDeal (ITAD) API Credentials
 itad:
   api-key: ${ITAD_API_KEY}
+
+# Administrative Control Overrides
 control:
   super-admin-email: ${SUPER_ADMIN_USER_ID}
 
+# ==============================================================================
+# Spring Boot Actuator & Observability
+# ==============================================================================
 management:
   endpoints:
     web:

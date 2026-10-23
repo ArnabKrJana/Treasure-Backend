@@ -1,15 +1,22 @@
+# ==============================================================================
+# Production Profile Configuration (`prod`)
+# ==============================================================================
+
 spring:
+  # PostgreSQL Production Datasource Connection
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
+  # Distributed Redis Cache Connection
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST}
       port: ${SPRING_DATA_REDIS_PORT}
 
+  # RabbitMQ Broker & Consumer Resilience Settings
   rabbitmq:
     host: ${SPRING_RABBITMQ_HOST}
     username: ${SPRING_RABBITMQ_USERNAME}
@@ -17,16 +24,18 @@ spring:
     listener:
       simple:
         retry:
-          enabled: true
-          initial-interval: 2000
-          max-attempts: 3
-          multiplier: 2.0
+          enabled: true           # Enables automatic message redelivery on processing failures
+          initial-interval: 2000  # Initial retry backoff in milliseconds (2 seconds)
+          max-attempts: 3         # Maximum retry attempts before routing to Dead Letter Queue (DLQ)
+          multiplier: 2.0         # Exponential retry backoff multiplier
 
+  # Production JPA & Hibernate Settings
   jpa:
     hibernate:
-      ddl-auto: validate
-    show-sql: false
+      ddl-auto: validate # Strictly validates schema without altering tables at runtime
+    show-sql: false      # Disables SQL logging in production for performance and security
 
+  # Flyway Production Migration Engine
   flyway:
     enabled: true
     url: ${SPRING_DATASOURCE_URL}

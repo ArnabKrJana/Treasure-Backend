@@ -206,7 +206,7 @@ flowchart TB
 
     Android -->|WorkManager price request| Backend
 ```
-# Project Structure
+# Project Structure & Architecture Guides
 
 ```text
 src/main/kotlin/com/treasure/treasurebackend
@@ -225,6 +225,26 @@ src/main/kotlin/com/treasure/treasurebackend
 ├── service/         Business Logic
 └── util/            Helpers, Constants & Utilities
 ```
+
+Detailed architectural overviews, design patterns, and business logic workflows are documented within each package:
+
+| Package | Architecture Guide | Responsibilities & Design Patterns |
+| :--- | :--- | :--- |
+| `com.treasure.treasurebackend` | [Root Architecture](src/main/kotlin/com/treasure/treasurebackend/README.md) | Application entry point, Loom virtual threads, timezone normalization, and global feature flags. |
+| `controller` | [REST Controllers](src/main/kotlin/com/treasure/treasurebackend/controller/README.md) | OpenAPI/Swagger annotated endpoints for auth, game deals, user wishlists, and admin moderation. |
+| `service` | [Business Services](src/main/kotlin/com/treasure/treasurebackend/service/README.md) | Business logic interfaces and implementations (`service.impl`), caching, and catalog aggregation. |
+| `security` | [Security Architecture](src/main/kotlin/com/treasure/treasurebackend/security/README.md) | Stateless JWT authentication filter, token rotation, and Spring Security 6 filter chain configuration. |
+| `client` | [External API Clients](src/main/kotlin/com/treasure/treasurebackend/client/README.md) | WebClient / RestTemplate integrations for ITAD, IGDB, Steam, and Google Drive with auth interceptors. |
+| `config` | [Infrastructure Config](src/main/kotlin/com/treasure/treasurebackend/config/README.md) | Spring configurations for Redis, RabbitMQ (queues/DLQ), Swagger, Drive, Web MVC, and rate limiting. |
+| `dto` | [Data Transfer Objects](src/main/kotlin/com/treasure/treasurebackend/dto/README.md) | Strongly-typed request/response payloads, validation annotations, and custom Jackson deserializers. |
+| `entity` | [Domain Entities](src/main/kotlin/com/treasure/treasurebackend/entity/README.md) | PostgreSQL relational models, native JSONB mappings, cascading lifecycles, and domain enums. |
+| `repository` | [Persistence Layer](src/main/kotlin/com/treasure/treasurebackend/repository/README.md) | Spring Data JPA repositories, native SQL GC queries, and entity graph N+1 query optimizations. |
+| `job` | [Scheduled Tasks](src/main/kotlin/com/treasure/treasurebackend/job/README.md) | 4-tier autonomous background synchronization, deal pre-warming, and database garbage collection. |
+| `listener` | [RabbitMQ Consumers](src/main/kotlin/com/treasure/treasurebackend/listener/README.md) | Asynchronous consumers for Google Drive media uploads and Dead Letter Queue (DLQ) recovery. |
+| `exception` | [Exception Handling](src/main/kotlin/com/treasure/treasurebackend/exception/README.md) | Centralized `@RestControllerAdvice` error normalization and client response sanitization. |
+| `interceptor` | [Traffic Control](src/main/kotlin/com/treasure/treasurebackend/interceptor/README.md) | Distributed token-bucket rate limiting backed by Bucket4j and Redis. |
+| `util` | [Utilities & Mappers](src/main/kotlin/com/treasure/treasurebackend/util/README.md) | Upstream-to-entity mappers, cron constants, HTTP header extractors, and deal taxonomies. |
+| `resources` | [Resources & Config](src/main/resources/README.md) | Multi-environment YAML profiles (`dev`, `local`, `prod`, `test`) and Flyway migration schemas. |
 
 # License
 

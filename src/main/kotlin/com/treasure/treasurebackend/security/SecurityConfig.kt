@@ -11,6 +11,15 @@ import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 
+/**
+ * Spring Security configuration establishing application web security, route authorization policies,
+ * session creation parameters, and custom filter ordering.
+ *
+ * Configures stateless session management, public vs. authenticated endpoint access rules,
+ * OpenAPI/Swagger UI availability, Actuator security, and attaches [JwtAuthenticationFilter].
+ *
+ * @property jwtAuthFilter The custom filter for parsing, validating, and establishing JWT authentication contexts.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -18,6 +27,16 @@ class SecurityConfig(
     private val jwtAuthFilter: JwtAuthenticationFilter
 ) {
 
+    /**
+     * Configures the [SecurityFilterChain] bean that defines the HTTP security rules for the application.
+     *
+     * Disables CSRF, sets session creation policy to stateless, registers custom 401 Unauthorized handling,
+     * permits anonymous access to authentication routes, health probes, Swagger docs, and asynchronous dispatches,
+     * restricts sensitive Actuator metrics to the `admin:view_stats` authority, and requires authentication for all other requests.
+     *
+     * @param http The [HttpSecurity] configuration builder.
+     * @return The configured [SecurityFilterChain] instance.
+     */
     @Bean
     fun providesSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         return http
@@ -29,26 +48,17 @@ class SecurityConfig(
                 }
             }
             .authorizeHttpRequests { auth ->
-                // 🟢 PUBLIC ENDPOINTS (No token required)
-                // Since context-path is /api/v1 globally, we only match the route after it.
                 auth.requestMatchers("/auth/**").permitAll()
-
-                // Allow load balancers to check if the server is alive
                 auth.requestMatchers("/actuator/health").permitAll()
-                // 🟢 SWAGGER UI ENDPOINTS
                 auth.requestMatchers(
-                    "/v3/api-docs",          // Exact match for the JSON
-                    "/v3/api-docs.yaml",     // Exact match for the YAML
-                    "/v3/api-docs/**",       // Anything under api-docs
-                    "/swagger-ui/**",        // The HTML pages and CSS
-                    "/swagger-ui.html"       // The root HTML page
+                    "/v3/api-docs",
+                    "/v3/api-docs.yaml",
+                    "/v3/api-docs/**",
+                    "/swagger-ui/**",
+                    "/swagger-ui.html"
                 ).permitAll()
                 auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-                // Require Admin privileges to see metrics, heapdumps, or detailed health
                 auth.requestMatchers("/actuator/**").hasAuthority("admin:view_stats")
-
-                // 🟡 SECURE ENDPOINTS (Token required for everything else like Wishlist, Admin, User, etc.)
-                // Note: Admin routes are protected dynamically by @PreAuthorize annotations on the controllers!
                 auth.anyRequest().authenticated()
             }
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)

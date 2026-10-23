@@ -32,6 +32,19 @@ import java.net.SocketException
 import java.time.Duration
 import java.time.Instant
 
+/**
+ * Concrete implementation of [GameService] orchestrating multi-provider game data ingestion,
+ * parallel enrichment, deal pagination, and mutex-protected database merging.
+ *
+ * Employs Spring Retry (`@Retryable`) on transient network and database integrity exceptions
+ * with exponential backoff to ensure reliable API synchronization.
+ *
+ * @property itadClient REST client for IsThereAnyDeal pricing, search, and store deal endpoints.
+ * @property igdbClient REST client for Twitch/IGDB game catalog and hype metrics.
+ * @property steamClient REST client for Steam Storefront application details and hardware specifications.
+ * @property gameRepository JPA repository for video game entity persistence.
+ * @property redisTemplate Template for caching volatile metrics (e.g. anticipated total counts).
+ */
 @Service
 class GameServiceImpl(
     private val itadClient: ItadApiClient,
@@ -42,9 +55,19 @@ class GameServiceImpl(
 ) : GameService {
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    // THE LOCK: Prevents simultaneous database inserts
     private val saveMutex = Mutex()
 
+    /**
+     * Retrieves paginated game deals from ITAD for a specific deal category (e.g., `HOT_DEALS`).
+     *
+     * Checks the local database first; if a full page is cached, returns it. Otherwise, calls the
+     * ITAD deals API, converts the deals to entities, merges with existing database records, and returns.
+     *
+     * @param category Target deal category name.
+     * @param page Zero-based page index.
+     * @param size Number of records per page.
+     * @return Paginated [Page] of [GameEntity] instances.
+     */
     @Retryable(
         retryFor = [
             RestClientException::class,
@@ -56,14 +79,10 @@ class GameServiceImpl(
     )
     override suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity> {
         val targetCategory = DealCategory.valueOf(category)
-//        val pageRequest = PageRequest.of(page, size)
-//        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
         val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
-//        if (cachedPage.content.size == size) return cachedPage
-        // Trick Spring into keeping 'last: false' so Android keeps scrolling!
         if (cachedPage.content.size == size) {
             val fakeTotalCount = ((page + 1) * size + 1).toLong()
             return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
@@ -72,7 +91,6 @@ class GameServiceImpl(
         val offset = page * size
         val sortParam = if (targetCategory == DealCategory.HOT_DEALS) "-hot" else "-cut"
 
-//        val response = itadClient.getDeals("IN", sortParam, listOf(61, 35, 16), size, offset)
         val response = itadClient.getDeals("IN", sortParam, "61,35,16", size, offset)
 
         val fetchedEntities = response.list.map { it.toEntity(targetCategory) }
@@ -87,23 +105,31 @@ class GameServiceImpl(
         return PageImpl(savedEntities, pageRequest, totalCount)
     }
 
+    /**
+     * Retrieves paginated deals filtered in-memory for a specific operating system platform ID.
+     *
+     * Over-fetches a larger batch (4x size) from ITAD to account for platform filtering,
+     * extracts matches, saves them under `MAC_COMPATIBLE` or `LINUX_COMPATIBLE`, and returns the page.
+     *
+     * @param page Zero-based page index.
+     * @param size Number of records to return.
+     * @param platformId Operating system identifier (2 = Mac, 3 = Linux).
+     * @return Paginated [Page] of platform-compatible [GameEntity] items.
+     */
     @Retryable(
         retryFor = [
             RestClientException::class,
             SocketException::class,
-            org.springframework.dao.DataIntegrityViolationException::class // Add this!
+            org.springframework.dao.DataIntegrityViolationException::class
         ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
     )
     override suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity> {
         val targetCategory = if (platformId == 2) DealCategory.MAC_COMPATIBLE else DealCategory.LINUX_COMPATIBLE
-//        val pageRequest = PageRequest.of(page, size)
-//        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
         val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
         val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
-//        if (cachedPage.hasContent()) return cachedPage
 
         if (cachedPage.content.size == size) {
             val fakeTotalCount = ((page + 1) * size + 1).toLong()
@@ -131,11 +157,21 @@ class GameServiceImpl(
         return PageImpl(savedEntities, pageRequest, totalCount)
     }
 
+    /**
+     * Retrieves upcoming games from IGDB sorted by anticipation and hype score.
+     *
+     * Constructs IGDB Apicalypse queries, caches total counts in Redis for 12 hours,
+     * and maps results to [GameEntity] records under [DealCategory.MOST_ANTICIPATED].
+     *
+     * @param page Zero-based page index.
+     * @param size Number of items per page.
+     * @return Paginated [Page] of anticipated [GameEntity] records.
+     */
     @Retryable(
         retryFor = [
             RestClientException::class,
             SocketException::class,
-            org.springframework.dao.DataIntegrityViolationException::class // Add this!
+            org.springframework.dao.DataIntegrityViolationException::class
         ],
         maxAttempts = 3,
         backoff = Backoff(delay = 2000, multiplier = 2.0)
@@ -188,9 +224,16 @@ class GameServiceImpl(
         return@coroutineScope PageImpl(savedEntities, pageRequest, totalCount)
     }
 
+    /**
+     * Searches games by title or keyword query against ITAD.
+     *
+     * Converts search results into lightweight [GameEntity] records and persists them.
+     *
+     * @param query Search query string.
+     * @return List of matching [GameEntity] items, or empty list if no results or on error.
+     */
     override suspend fun searchGames(query: String): List<GameEntity> {
         try {
-            // 🔥 FIX: We ONLY pass the query now. NO limit parameter!
             val results = itadClient.searchGames(query)
 
             if (results.isEmpty()) {
@@ -206,13 +249,21 @@ class GameServiceImpl(
         }
     }
 
+    /**
+     * Master Orchestrator:
+     * Concurrently queries ITAD price overview and Steam Storefront API to enrich game details.
+     *
+     * Checks if previously enriched; if not, fetches Steam descriptions, developers, publishers,
+     * screenshots, trailers, system requirements, and alternative store prices in parallel.
+     *
+     * @param gameId The game's unique identifier.
+     * @return Fully enriched and persisted [GameEntity].
+     * @throws RuntimeException If the game is not found in the database.
+     */
     override suspend fun getEnrichedGameDetails(gameId: String): GameEntity = coroutineScope {
         val game = gameRepository.findById(gameId)
             .orElseThrow { RuntimeException("Game ID $gameId not found in database") }
 
-        // THE FIX: Strict Cache Validation
-        // Only return the cached game if we ACTUALLY got the Steam description last time.
-        // If it's null, the previous enrichment failed, so we must try again!
         if (game.lastEnrichedAt != null && !game.description.isNullOrBlank()) {
             return@coroutineScope game
         }
@@ -238,7 +289,6 @@ class GameServiceImpl(
                     try {
                         steamClient.getExtraData(steamAppId)
                     } catch (e: Exception) {
-                        // Stop silently swallowing errors!
                         logger.error("Steam API Request failed for App ID: $steamAppId", e)
                         null
                     }
@@ -296,13 +346,21 @@ class GameServiceImpl(
             discountPercent = overviewResponse?.current?.cut ?: game.discountPercent,
             primaryStore = overviewResponse?.current?.shop?.name ?: game.primaryStore,
 
-            // THE FIX: Only stamp the time if we actually succeeded in getting data!
             lastEnrichedAt = if (steamResponse != null) Instant.now() else game.lastEnrichedAt
         )
 
         return@coroutineScope gameRepository.save(enrichedGame)
     }
 
+    /**
+     * Merges freshly fetched game records into the PostgreSQL database under a mutex lock.
+     *
+     * Prevents race conditions during simultaneous batch writes and preserves already-enriched
+     * fields (e.g. descriptions, screenshots, system specs) on existing game rows.
+     *
+     * @param fetchedGames List of [GameEntity] items to merge.
+     * @return List of persisted [GameEntity] items.
+     */
     override suspend fun mergeAndSaveGames(fetchedGames: List<GameEntity>): List<GameEntity> {
         if (fetchedGames.isEmpty()) return emptyList()
 
@@ -311,7 +369,6 @@ class GameServiceImpl(
         return saveMutex.withLock {
             val gameIds = uniqueEntities.map { it.id }
 
-            // Because they wait in line, this fetch is always 100% accurate!
             val existingGames = gameRepository.findAllById(gameIds).associateBy { it.id }
 
             val gamesToSave = uniqueEntities.map { newGame ->
@@ -341,12 +398,16 @@ class GameServiceImpl(
                 newGame
             }
 
-            // Spring Data JPA's saveAll() acts as an Upsert (Insert if new, Update if existing).
-            // With the Mutex protecting it, this is now bulletproof.
             return@withLock gameRepository.saveAll(gamesToSave)
         }
     }
 
+    /**
+     * Strips HTML tags and decodes common HTML entities from Steam storefront text.
+     *
+     * @param html Raw HTML string.
+     * @return Sanitized plain-text string, or null if input was null/blank.
+     */
     override fun cleanSteamHtml(html: String?): String? {
         if (html.isNullOrBlank()) return html
         return html.replace(Regex("<[^>]*>"), "")
@@ -357,6 +418,13 @@ class GameServiceImpl(
             .trim()
     }
 
+    /**
+     * Parses minimum and recommended system requirements HTML into structured [SystemRequirement] records.
+     *
+     * @param minHtml Minimum requirements HTML block from Steam.
+     * @param recHtml Recommended requirements HTML block from Steam.
+     * @return List of parsed [SystemRequirement] items.
+     */
     private fun parseRequirements(minHtml: String?, recHtml: String?): List<SystemRequirement> {
         val list = mutableListOf<SystemRequirement>()
 
@@ -370,6 +438,14 @@ class GameServiceImpl(
         return list
     }
 
+    /**
+     * Regex extractor that identifies key-value pairs (e.g. `<strong>OS:</strong> Windows 10`)
+     * within Steam hardware requirements HTML.
+     *
+     * @param html Requirements HTML string.
+     * @param type Minimum or Recommended requirement categorization.
+     * @return List of [SystemRequirement] key-value items.
+     */
     private fun extractSpecs(html: String, type: RequirementType): List<SystemRequirement> {
         val specs = mutableListOf<SystemRequirement>()
 
@@ -395,6 +471,4 @@ class GameServiceImpl(
 
         return specs
     }
-
-
 }

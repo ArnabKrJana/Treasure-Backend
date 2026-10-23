@@ -14,32 +14,53 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
 
+/**
+ * Concrete implementation of [WishlistItemService] handling personal wishlist operations,
+ * Redis pricing lookups, and automated catalog self-healing for missing wishlist games.
+ *
+ * All operations execute within `Dispatchers.IO` for non-blocking asynchronous execution.
+ *
+ * @property wishlistRepository Persistence repository for user wishlist associations.
+ * @property userRepository Persistence repository for user entity proxy lookups.
+ * @property redisTemplate Template for fast access to cached wishlist price data.
+ * @property gameRepository Persistence repository for video game entities.
+ * @property gameService Game domain service used for entity ingestion and catalog self-healing.
+ */
 @Service
 class WishlistServiceImpl(
     private val wishlistRepository: WishlistItemRepository,
     private val userRepository: UserRepository,
     private val redisTemplate: StringRedisTemplate,
     private val gameRepository: GameRepository,
-    private val gameService: GameService // INJECTED GAME SERVICE FOR HEALING
+    private val gameService: GameService
 ) : WishlistItemService {
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Retrieves all game IDs saved in the specified user's wishlist.
+     *
+     * @param user The [User] entity whose wishlist items are queried.
+     * @return List of game ID strings.
+     */
     override suspend fun getWishlistGames(user: User): List<String> = withContext(Dispatchers.IO) {
-        // Returns just the list of Game IDs the user has liked
         return@withContext wishlistRepository.findGameIdsByUserId(user.id)
     }
 
+    /**
+     * Toggles an item in the user's wishlist: deletes if present, persists new [WishlistItem] if absent.
+     *
+     * @param userId The database ID of the user.
+     * @param gameId The game ID string to toggle.
+     * @return Confirmation message: `"Removed from wishlist"` or `"Added to wishlist"`.
+     */
     override suspend fun toggleWishlist(userId: Long, gameId: String): String = withContext(Dispatchers.IO) {
-        // 1. Check if the game is already in this user's wishlist
         val existingItem = wishlistRepository.findByUserIdAndGameId(userId, gameId)
 
         if (existingItem != null) {
-            // 2a. It exists! Remove it.
             wishlistRepository.delete(existingItem)
             return@withContext "Removed from wishlist"
         } else {
-            // 2b. It doesn't exist! Create proxy and Add it.
             val userProxy = userRepository.getReferenceById(userId)
             val newItem = WishlistItem(user = userProxy, gameId = gameId)
             wishlistRepository.save(newItem)
@@ -47,11 +68,15 @@ class WishlistServiceImpl(
         }
     }
 
+    /**
+     * Retrieves cached price records from Redis for all games in the specified user's wishlist.
+     *
+     * @param userId The database identifier of the user.
+     * @return Map of game IDs to their cached pricing JSON strings.
+     */
     override suspend fun getWishlistPrices(userId: Long): Map<String, String> = withContext(Dispatchers.IO) {
-        // 1. Get ONLY the games this specific user cares about
         val gameIds = wishlistRepository.findGameIdsByUserId(userId)
 
-        // 2. Fetch all their prices from Redis instantly
         val priceMap = mutableMapOf<String, String>()
 
         gameIds.forEach { gameId ->
@@ -64,32 +89,32 @@ class WishlistServiceImpl(
         return@withContext priceMap
     }
 
-    // 3. THE SELF-HEALING LOGIC
+    /**
+     * Retrieves detailed [GameEntity] records for all games in the user's wishlist, automatically
+     * healing the database if any game entity is missing from the local database.
+     *
+     * @param userId The database ID of the user.
+     * @return Complete list of [GameEntity] records for the user's wishlist items.
+     */
     override suspend fun getDetailedWishlist(userId: Long): List<GameEntity> = withContext(Dispatchers.IO) {
-        // 1. Get the list of IDs the user has wishlisted
         val gameIds = wishlistRepository.findGameIdsByUserId(userId)
 
         if (gameIds.isEmpty()) {
             return@withContext emptyList()
         }
 
-        // 2. Fetch what we currently have in the local database
         val existingGames = gameRepository.findAllById(gameIds)
         val existingGameIds = existingGames.map { it.id }.toSet()
 
-        // 3. Find out which games are "ghosts" (in wishlist, but missing from games table)
         val missingGameIds = gameIds.filterNot { existingGameIds.contains(it) }
 
         if (missingGameIds.isEmpty()) {
-            // Everything is perfectly matched! Return the games.
             return@withContext existingGames
         }
 
-        // 4. SELF-HEALING: We have missing games! Let's heal the database.
         logger.warn("Found ${missingGameIds.size} missing games in wishlist for user $userId. Healing database...")
 
         val missingEntities = missingGameIds.map { id ->
-            // Fully populated dummy entity to satisfy Kotlin's strict null-safety compilation
             GameEntity(
                 id = id,
                 title = "Restoring Data...",
@@ -119,7 +144,6 @@ class WishlistServiceImpl(
 
         val healedGames = gameService.mergeAndSaveGames(missingEntities)
 
-        // 5. Combine the existing games with the newly healed games and return to Android
         return@withContext existingGames + healedGames
     }
 }

@@ -1,6 +1,5 @@
 package com.treasure.treasurebackend.config
 
-
 import com.treasure.treasurebackend.client.SteamApiClient
 import com.treasure.treasurebackend.util.Constants
 import org.springframework.context.annotation.Bean
@@ -9,13 +8,22 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.client.support.RestClientAdapter
 import org.springframework.web.service.invoker.HttpServiceProxyFactory
 
+/**
+ * Spring configuration providing the declarative HTTP service proxy for the Steam Storefront Web API.
+ */
 @Configuration
 class SteamConfig {
 
+    /**
+     * Builds and configures the [SteamApiClient] declarative HTTP interface proxy.
+     *
+     * Sets the base URL to [Constants.STEAM_URL].
+     *
+     * @return Configured [SteamApiClient] client instance.
+     */
     @Bean
     fun steamApiClient(): SteamApiClient {
         val restClient = RestClient.builder()
-            // Pulls "https://store.steampowered.com/api" from your existing Constants.kt
             .baseUrl(Constants.STEAM_URL)
             .build()
 

@@ -25,6 +25,19 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Collections
 
+/**
+ * Concrete implementation of [AuthService] providing user authentication, Google ID token verification,
+ * JWT generation, refresh token lifecycle management with rotation, and OAuth2 Google Drive integration.
+ *
+ * @property userRepository Persistence repository for user entity management.
+ * @property jwtService Cryptographic service for issuing, parsing, and hashing JWT tokens.
+ * @property refreshTokenRepository Persistence repository for hashed refresh token storage.
+ * @property redisTemplate Template for managing token blacklists and user cache evictions in Redis.
+ * @property googleClientId Client ID for Google OAuth2 client authentication.
+ * @property refreshTokenExpirationMs Configured validity window (in milliseconds) for refresh tokens.
+ * @property googleClientSecret Client secret for Google OAuth2 server-side token requests.
+ * @property superAdminEmail Configured email address designating the root Super Administrator.
+ */
 @Service
 class AuthServiceImpl(
     private val userRepository: UserRepository,
@@ -43,12 +56,24 @@ class AuthServiceImpl(
 
     @Value("\${control.super-admin-email}")
     private val superAdminEmail: String
+) : AuthService {
 
-): AuthService {
     private val verifier = GoogleIdTokenVerifier.Builder(NetHttpTransport(), GsonFactory.getDefaultInstance())
         .setAudience(Collections.singletonList(googleClientId))
         .build()
 
+    /**
+     * Authenticates a user with a Google ID token string.
+     *
+     * Cryptographically validates the token payload against Google's servers, extracts the user
+     * subject identifier and email, provisions or updates the internal [User] entity, and issues
+     * an [AuthResponse] containing an access and refresh token pair.
+     *
+     * @param idTokenString The Google OpenID Connect ID token from the client.
+     * @return [AuthResponse] containing JWT tokens and user profile details.
+     * @throws IllegalArgumentException If the ID token is malformed, invalid, or expired.
+     * @throws IllegalStateException If the user account is banned.
+     */
     @Transactional
     override fun loginWithGoogle(idTokenString: String): AuthResponse {
         val idToken: GoogleIdToken? = try {
@@ -74,18 +99,15 @@ class AuthServiceImpl(
                 providerId = providerId,
                 fullName = payload["name"] as String?,
                 profilePicture = payload["picture"] as String?
-                // role defaults to Role.USER in your entity
             )
             isNewOrUpdated = true
         }
 
-        // If this is the boss logging in, and they aren't an admin yet, promote them!
         if (email == superAdminEmail && user.role != Role.ADMIN) {
             user.role = Role.ADMIN
             isNewOrUpdated = true
         }
 
-        // Only save if it's a brand new user OR if we just promoted them to Admin
         if (isNewOrUpdated) {
             user = userRepository.save(user)
         }
@@ -97,9 +119,20 @@ class AuthServiceImpl(
         return generateAuthResponse(user)
     }
 
+    /**
+     * Rotates an active refresh token, revoking the previous token and generating a fresh JWT pair.
+     *
+     * Validates expiration and user ban status, blacklists the previous access token in Redis,
+     * deletes the old refresh token from PostgreSQL, and persists a renewed refresh token.
+     *
+     * @param oldRefreshToken The raw client refresh token string.
+     * @param oldAccessToken The current Bearer access token string to be blacklisted.
+     * @return [AuthResponse] containing the new access token and refresh token.
+     * @throws IllegalArgumentException If the refresh token is missing, corrupted, or expired.
+     * @throws IllegalStateException If the account has been banned.
+     */
     @Transactional
-   override fun refreshSession(oldRefreshToken: String,oldAccessToken: String?): AuthResponse {
-
+    override fun refreshSession(oldRefreshToken: String, oldAccessToken: String?): AuthResponse {
         val hashedToken = jwtService.hashToken(oldRefreshToken)
 
         val storedToken = refreshTokenRepository.findByToken(hashedToken)
@@ -118,38 +151,53 @@ class AuthServiceImpl(
         }
 
         refreshTokenRepository.delete(storedToken)
-// Blacklist the old access token so it can't be used again!
+
         if (!oldAccessToken.isNullOrBlank()) {
             blacklistAccessToken(oldAccessToken)
         }
         return generateAuthResponse(user)
     }
 
+    /**
+     * Logs out the user by deleting their refresh token from PostgreSQL and blacklisting the access token.
+     *
+     * @param refreshToken The client's raw refresh token to revoke.
+     * @param accessToken The Bearer access token to add to the Redis blacklist.
+     */
     @Transactional
     override fun logout(refreshToken: String, accessToken: String) {
-        // 1. Delete the Refresh Token from PostgreSQL (Prevents future sessions)
         val hashedToken = jwtService.hashToken(refreshToken)
         refreshTokenRepository.deleteByToken(hashedToken)
 
         blacklistAccessToken(accessToken)
     }
 
+    /**
+     * Deletes the specified user account, cascades deletion of all linked entities,
+     * and blacklists the caller's active access token.
+     *
+     * @param user The [User] entity to delete.
+     * @param accessToken The Bearer access token to blacklist in Redis.
+     */
     @Transactional
     override fun deleteAccount(user: User, accessToken: String) {
-        // 1. Blacklist their current session so they are instantly kicked out
         blacklistAccessToken(accessToken)
-
-        // 2. Delete the user from PostgreSQL
-        // Because of cascade = [CascadeType.ALL] on the User entity, this will
-        // automatically wipe out their RefreshTokens and WishlistItems!
         userRepository.delete(user)
     }
 
-
+    /**
+     * Exchanges a one-time Google authorization code for long-lived offline refresh credentials,
+     * linking the user's account to Google Drive.
+     *
+     * @param user The authenticated [User] linking Google Drive.
+     * @param serverAuthCode The one-time authorization code from the client.
+     * @return [DriveAccessResponse] indicating successful link or current link status.
+     * @throws IllegalArgumentException If the code is expired or invalid.
+     * @throws IllegalStateException If no refresh token is returned and Drive is not already linked.
+     */
     @Transactional
-   override fun linkGoogleDrive(user: User, serverAuthCode: String): DriveAccessResponse {
+    override fun linkGoogleDrive(user: User, serverAuthCode: String): DriveAccessResponse {
         try {
-            // Exchange the one-time code for the permanent tokens
             val tokenResponse = GoogleAuthorizationCodeTokenRequest(
                 NetHttpTransport(),
                 GsonFactory.getDefaultInstance(),
@@ -157,14 +205,11 @@ class AuthServiceImpl(
                 googleClientId,
                 googleClientSecret,
                 serverAuthCode,
-                "" // CRITICAL: Must be an empty string "" for Android Native flows!
+                ""
             ).execute()
 
-            // Extract the permanent Refresh Token
             val googleRefreshToken = tokenResponse.refreshToken
 
-            // Google only sends the refresh token the FIRST time the user consents.
-            // If they are re-linking, we might not get a new one, but if we do, save it.
             if (googleRefreshToken != null) {
                 user.googleRefreshToken = googleRefreshToken
                 user.driveLinked = true
@@ -172,20 +217,21 @@ class AuthServiceImpl(
                 redisTemplate.delete("user:${user.id}")
                 return DriveAccessResponse("Google Drive successfully linked!", true)
             } else if (user.driveLinked) {
-                // They didn't get a new token, but they are already linked in our database
                 return DriveAccessResponse("Google Drive is already linked.", true)
             } else {
-                // Edge case: No token returned, and not linked in DB.
-                // This usually means they need to revoke and re-grant consent in their Google Account.
                 throw IllegalStateException("Failed to retrieve Google Refresh Token. Please disconnect the app in your Google Account settings and try again.")
             }
         } catch (e: Exception) {
-            // If the code is expired or invalid, Google throws an exception
             throw IllegalArgumentException("Invalid Server Auth Code: ${e.message}")
         }
     }
 
-
+    /**
+     * Generates a signed JWT access token and a hashed refresh token for the user.
+     *
+     * @param user The [User] entity for whom credentials are created.
+     * @return [AuthResponse] containing the unhashed tokens and serialized user data.
+     */
     private fun generateAuthResponse(user: User): AuthResponse {
         val accessToken = jwtService.generateAccessToken(user)
         val rawRefreshToken = jwtService.generateRefreshToken()
@@ -210,6 +256,11 @@ class AuthServiceImpl(
         return AuthResponse(accessToken, rawRefreshToken, userDto)
     }
 
+    /**
+     * Stores an access token in the Redis blacklist for its remaining lifespan.
+     *
+     * @param accessToken The Bearer access token string to invalidate.
+     */
     private fun blacklistAccessToken(accessToken: String) {
         try {
             val expirationDate = jwtService.extractExpiration(accessToken)
@@ -223,7 +274,7 @@ class AuthServiceImpl(
                 )
             }
         } catch (e: Exception) {
-            // Token is already expired or malformed
+            // Ignored
         }
     }
 }

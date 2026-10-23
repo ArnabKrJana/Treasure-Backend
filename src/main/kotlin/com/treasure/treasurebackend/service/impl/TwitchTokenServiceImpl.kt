@@ -8,26 +8,40 @@ import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
 import java.time.Duration
 
+/**
+ * Concrete implementation of [TwitchTokenService] handling OAuth2 client credentials
+ * token acquisition, proactive expiration buffering, and Redis caching.
+ *
+ * @property twitchAuthClient Feign/HTTP client for Twitch OAuth2 token endpoints.
+ * @property redisTemplate Template for caching and querying the access token in Redis.
+ * @property clientId Configured Twitch/IGDB application client ID.
+ * @property clientSecret Configured Twitch/IGDB application client secret.
+ */
 @Service
 class TwitchTokenServiceImpl(
     private val twitchAuthClient: TwitchAuthClient,
-    private val redisTemplate: StringRedisTemplate, // Redis handles our caching
+    private val redisTemplate: StringRedisTemplate,
     @Value("\${twitch.client-id}") private val clientId: String,
     @Value("\${twitch.client-secret}") private val clientSecret: String
-): TwitchTokenService {
+) : TwitchTokenService {
+
+    /**
+     * Obtains an active OAuth2 Bearer token, checking Redis RAM cache first before
+     * invoking the Twitch token endpoint.
+     *
+     * Subtracts a 1-hour safety buffer (3600 seconds) from the returned token TTL before saving
+     * into Redis to ensure requests never execute against an expired token.
+     *
+     * @return The active OAuth2 Bearer access token string.
+     */
     override fun getValidAccessToken(): String {
-        // 1. Try to get the token from Redis RAM (Instant)
         val cachedToken = redisTemplate.opsForValue().get(Constants.REDIS_TWITCH_TOKEN_KEY)
         if (cachedToken != null) {
             return cachedToken
         }
 
-        // 2. Cache Miss: Token expired or doesn't exist. Fetch a new one.
         val response = twitchAuthClient.getAccessToken(clientId, clientSecret)
 
-        // 3. Save to Redis.
-        // We subtract a 1-hour buffer (3600 seconds) from expires_in to ensure
-        // we NEVER accidentally use a token the exact second it dies.
         val safeExpiration = Duration.ofSeconds(response.expiresIn - 3600)
 
         redisTemplate.opsForValue().set(

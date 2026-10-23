@@ -1,21 +1,30 @@
+# ==============================================================================
+# Development Profile Configuration (`dev`)
+# ==============================================================================
+
 spring:
+  # Jackson JSON parser configuration
   jackson:
     deserialization:
       accept-empty-array-as-null-object: true
+
+  # Local PostgreSQL Datasource Connection
   datasource:
     url: jdbc:postgresql://localhost:5432/treasure_db
     username: postgres
     password: password
 
+  # Local Redis Connection
   data:
     redis:
       host: localhost
       port: 6379
 
+  # JPA & Hibernate Development Configuration
   jpa:
     hibernate:
-      ddl-auto: validate # Automatically creates/updates Postgres tables based on Kotlin models
-    show-sql: true # Prints SQL queries in the IDE console
+      ddl-auto: validate # Validates schema integrity against entity mappings
+    show-sql: true       # Prints SQL statements to standard output for debugging
     properties:
       hibernate:
-        format_sql: true
+        format_sql: true # Formats logged SQL queries for readability
