@@ -2,6 +2,10 @@
 # Global Application Configuration (Treasure Backend)
 # ==============================================================================
 
+server:
+  # Dynamic port binding supporting containerized cloud environments (e.g., Render PORT)
+  port: ${PORT:8080}
+
 spring:
   # Jackson JSON parser configuration
   jackson:
