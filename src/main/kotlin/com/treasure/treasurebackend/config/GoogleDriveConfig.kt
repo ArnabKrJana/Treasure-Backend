@@ -2,6 +2,7 @@ package com.treasure.treasurebackend.config
 
 import com.treasure.treasurebackend.client.GoogleDriveApiClient
 import com.treasure.treasurebackend.util.Constants.GOOGLE_APIS_URL
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.client.RestClient
@@ -13,7 +14,9 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
  * for interacting with Google Drive APIs.
  */
 @Configuration
-class GoogleDriveConfig {
+class GoogleDriveConfig(
+    @Value("\${google.drive-base-url:$GOOGLE_APIS_URL}") private val googleApisUrl: String
+) {
 
     /**
      * Provides a prototype-friendly [RestClient.Builder] instance for constructing customized HTTP clients.
@@ -26,13 +29,13 @@ class GoogleDriveConfig {
     /**
      * Instantiates the [GoogleDriveApiClient] HTTP interface proxy targeting Google APIs.
      *
-     * @param restClientBuilder The [RestClient.Builder] bean used to assemble the client with [GOOGLE_APIS_URL].
+     * @param restClientBuilder The [RestClient.Builder] bean used to assemble the client with [googleApisUrl].
      * @return Configured [GoogleDriveApiClient] interface proxy.
      */
     @Bean
     fun googleDriveApiClient(restClientBuilder: RestClient.Builder): GoogleDriveApiClient {
         val restClient = restClientBuilder
-            .baseUrl(GOOGLE_APIS_URL)
+            .baseUrl(googleApisUrl)
             .build()
 
         val adapter = RestClientAdapter.create(restClient)

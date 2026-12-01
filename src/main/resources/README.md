@@ -16,7 +16,7 @@ The configuration architecture leverages Spring Boot multi-profile YAML hierarch
 | [`application-dev.yaml`](file:///src/main/resources/application-dev.yaml) | Profile YAML | Development (`dev`) | Local workstation defaults for PostgreSQL (`treasure_db`) and Redis (`localhost:6379`) with SQL formatting and Hibernate schema validation. |
 | [`application-local.yml`](file:///src/main/resources/application-local.yml) | Profile YAML | Local Docker / Compose (`local`) | Environment variable bindings for PostgreSQL, Redis, RabbitMQ, and Flyway migrations with `ddl-auto: update`. |
 | [`application-prod.yaml`](file:///src/main/resources/application-prod.yaml) | Profile YAML | Production (`prod`) | Hardened production profile with environment variable secrets, RabbitMQ retry backoff (3 attempts, 2.0x multiplier), SQL logging disabled, and strict Flyway migrations. |
-| [`application-test.yaml`](file:///src/main/resources/application-test.yaml) | Profile YAML | Test (`test`) | Ephemeral in-memory H2 database (`jdbc:h2:mem:treasure_test_db`) with `create-drop` schema lifecycle for isolated unit and integration testing. |
+| [`application-test.yaml`](file:///src/main/resources/application-test.yaml) | Profile YAML | Test (`test`) | Legacy H2 placeholder; overridden at test runtime by `src/test/resources/application-test.yaml` + Testcontainers (`PostgreSQL 16`, `Redis 7`, `RabbitMQ 4`) with Flyway and `ddl-auto: validate`. |
 | [`db/migration/V1__Initial_Setup.sql`](file:///src/main/resources/db/migration/V1__Initial_Setup.sql) | Flyway SQL | PostgreSQL | Baseline relational schema creating `app_users`, `games`, `game_categories`, `wishlist_items`, `refresh_tokens`, and `drive_sync_logs` tables with native JSONB columns and foreign key cascades. |
 
 ---

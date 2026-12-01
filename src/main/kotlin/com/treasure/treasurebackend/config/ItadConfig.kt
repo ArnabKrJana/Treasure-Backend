@@ -3,6 +3,7 @@ package com.treasure.treasurebackend.config
 import com.treasure.treasurebackend.client.ItadApiClient
 import com.treasure.treasurebackend.client.interceptor.ItadAuthInterceptor
 import com.treasure.treasurebackend.util.Constants
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.client.RestClient
@@ -16,7 +17,8 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
  */
 @Configuration
 class ItadConfig(
-    private val itadAuthInterceptor: ItadAuthInterceptor
+    private val itadAuthInterceptor: ItadAuthInterceptor,
+    @Value("\${itad.base-url:${Constants.ITAD_URL}}") private val baseUrl: String
 ) {
 
     /**
@@ -27,7 +29,7 @@ class ItadConfig(
     @Bean
     fun itadApiClient(): ItadApiClient {
         val restClient = RestClient.builder()
-            .baseUrl(Constants.ITAD_URL)
+            .baseUrl(baseUrl)
             .requestInterceptor(itadAuthInterceptor)
             .build()
 

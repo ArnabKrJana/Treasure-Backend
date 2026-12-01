@@ -26,8 +26,8 @@ The `config` package defines Spring infrastructure beans, messaging queues, rate
 ## Architectural & Infrastructure Details
 
 ### 1. HTTP Service Proxies (`HttpServiceProxyFactory`)
-`GoogleDriveConfig`, `IgdbConfig`, `ItadConfig`, and `SteamConfig` utilize Spring 6 declarative HTTP interfaces. Instead of manually assembling `RestClient` requests or using legacy Feign clients:
-- Base URLs are injected from `Constants`.
+`GoogleDriveConfig`, `IgdbConfig`, `ItadConfig`, and `SteamConfig` utilize Spring declarative HTTP interfaces (`@HttpExchange`). Instead of manually assembling `RestClient` requests or using legacy Feign clients:
+- Base URLs default to `Constants` and can be overridden via properties (`itad.base-url`, `steam.base-url`, `twitch.auth-url`, `igdb.base-url`, `google.drive-base-url`) for isolated WireMock integration and benchmark testing.
 - Custom request interceptors (`ItadAuthInterceptor`, `IgdbAuthInterceptor`) are attached to enforce API key appending and Bearer token rotation.
 - `HttpServiceProxyFactory` generates dynamic Kotlin interface implementations at runtime.
 

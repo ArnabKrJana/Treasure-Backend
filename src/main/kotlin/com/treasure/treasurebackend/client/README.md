@@ -4,7 +4,7 @@
 
 The `client` package and its sub-package `client.interceptor` provide HTTP client integrations with external video game services, cloud backup providers, and identity platforms.
 
-The application leverages **Spring 6 HTTP Interfaces** (`@HttpExchange`, `@GetExchange`, `@PostExchange`) powered by underlying `RestClient` infrastructure. This eliminates boilerplate HTTP code while supporting declarative request mapping, query parameter binding, and response deserialization.
+The application leverages **Spring declarative HTTP Interfaces** (`@HttpExchange`, `@GetExchange`, `@PostExchange`) powered by underlying `RestClient` infrastructure. This eliminates boilerplate HTTP code while supporting declarative request mapping, query parameter binding, and response deserialization.
 
 Authentication credentials, API keys, and custom headers required by third-party APIs are transparently injected via specialized Spring `ClientHttpRequestInterceptor` components.
 

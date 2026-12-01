@@ -38,6 +38,5 @@ The system orchestrates multi-store game deal aggregation (IsThereAnyDeal, Steam
   - `pageSerializationMode = VIA_DTO`: Ensures that Spring Data `Page` objects are serialized into standard stable DTO representations rather than internal framework structures.
 - **Feature Enablers**:
   - `@EnableScheduling`: Activates Spring's asynchronous task scheduling engine for `GameSyncJob`.
-  - `@EnableRetry`: Activates Spring's method-level retry proxies for resilient external API integration.
 - **Global Timezone Normalization**:
   - `TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"))`: Establishes a uniform JVM system timezone at application launch across all database timestamps and loggers.

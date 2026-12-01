@@ -4,6 +4,7 @@ import com.treasure.treasurebackend.client.IgdbApiClient
 import com.treasure.treasurebackend.client.TwitchAuthClient
 import com.treasure.treasurebackend.client.interceptor.IgdbAuthInterceptor
 import com.treasure.treasurebackend.util.Constants
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.client.RestClient
@@ -15,7 +16,10 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
  * and the IGDB video game database API.
  */
 @Configuration
-class IgdbConfig {
+class IgdbConfig(
+    @Value("\${twitch.auth-url:${Constants.TWITCH_AUTH_URL}}") private val twitchAuthUrl: String,
+    @Value("\${igdb.base-url:${Constants.IGDB_BASE_URL}}") private val igdbBaseUrl: String
+) {
 
     /**
      * Builds the declarative [TwitchAuthClient] HTTP service proxy for Twitch OAuth2 endpoints.
@@ -25,7 +29,7 @@ class IgdbConfig {
     @Bean
     fun twitchAuthClient(): TwitchAuthClient {
         val restClient = RestClient.builder()
-            .baseUrl(Constants.TWITCH_AUTH_URL)
+            .baseUrl(twitchAuthUrl)
             .build()
         val adapter = RestClientAdapter.create(restClient)
         return HttpServiceProxyFactory.builderFor(adapter).build().createClient(TwitchAuthClient::class.java)
@@ -41,7 +45,7 @@ class IgdbConfig {
     @Bean
     fun igdbApiClient(igdbAuthInterceptor: IgdbAuthInterceptor): IgdbApiClient {
         val restClient = RestClient.builder()
-            .baseUrl(Constants.IGDB_BASE_URL)
+            .baseUrl(igdbBaseUrl)
             .requestInterceptor(igdbAuthInterceptor)
             .build()
         val adapter = RestClientAdapter.create(restClient)

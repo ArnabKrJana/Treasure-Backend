@@ -43,7 +43,18 @@ Using Spring's `@RestControllerAdvice`, it intercepts exceptions thrown across a
   ```
 - **Business Logic**: Aggregates all field-level constraint violations from `BindingResult` into a structured dictionary mapping field names to specific rejection messages, aiding front-end client validation.
 
-### 3. Uncaught / Generic System Failures (`handleGenericException`)
+### 3. Spring Security Authorization Failures (`handleAccessDeniedException`)
+- **Exception Class Handled**: `org.springframework.security.access.AccessDeniedException` (including `AuthorizationDeniedException` from `@PreAuthorize`).
+- **HTTP Status**: `403 Forbidden` (`HttpStatus.FORBIDDEN`).
+- **Response Format**:
+  ```json
+  {
+    "error": "Access denied"
+  }
+  ```
+- **Business Logic**: Explicitly intercepts method-level authorization failures so the catch-all `Exception` handler cannot mask them as HTTP `500 Internal Server Error`.
+
+### 4. Uncaught / Generic System Failures (`handleGenericException`)
 - **Exception Class Handled**: `java.lang.Exception` (catch-all).
 - **HTTP Status**: `500 Internal Server Error` (`HttpStatus.INTERNAL_SERVER_ERROR`).
 - **Response Format**:

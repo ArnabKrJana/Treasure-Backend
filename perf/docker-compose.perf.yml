@@ -1,0 +1,74 @@
+services:
+  perf-app:
+    build: ..
+    container_name: treasure-perf-app
+    ports:
+      - "8085:8080"
+    mem_limit: 450m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://perf-postgres:5432/treasure_perf
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: perfpassword
+      SPRING_DATA_REDIS_HOST: perf-redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_RABBITMQ_HOST: perf-rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: perfuser
+      SPRING_RABBITMQ_PASSWORD: perfpass
+      JWT_SECRET_KEY: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      GOOGLE_WEB_CLIENT_ID: perf-google-client
+      GOOGLE_WEB_CLIENT_SECRET: perf-google-secret
+      IGDB_CLIENT_ID: perf-igdb-client
+      IGDB_CLIENT_SECRET: perf-igdb-secret
+      ITAD_API_KEY: perf-itad-key
+      SUPER_ADMIN_USER_ID: perfadmin@treasure.dev
+      ITAD_BASE_URL: http://perf-wiremock:8080
+      STEAM_BASE_URL: http://perf-wiremock:8080
+      TWITCH_AUTH_URL: http://perf-wiremock:8080
+      IGDB_BASE_URL: http://perf-wiremock:8080
+      GOOGLE_DRIVE_BASE_URL: http://perf-wiremock:8080
+    depends_on:
+      perf-postgres:
+        condition: service_healthy
+      perf-redis:
+        condition: service_healthy
+      perf-rabbitmq:
+        condition: service_started
+      perf-wiremock:
+        condition: service_started
+
+  perf-postgres:
+    image: postgres:16-alpine
+    container_name: treasure-perf-postgres
+    environment:
+      POSTGRES_DB: treasure_perf
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: perfpassword
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d treasure_perf"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  perf-redis:
+    image: redis:7-alpine
+    container_name: treasure-perf-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  perf-rabbitmq:
+    image: rabbitmq:4.0-alpine
+    container_name: treasure-perf-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: perfuser
+      RABBITMQ_DEFAULT_PASS: perfpass
+
+  perf-wiremock:
+    image: wiremock/wiremock:3.13.2
+    container_name: treasure-perf-wiremock
+    volumes:
+      - ./wiremock/mappings:/home/wiremock/mappings:ro

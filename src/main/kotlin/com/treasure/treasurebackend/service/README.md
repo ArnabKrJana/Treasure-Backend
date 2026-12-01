@@ -16,7 +16,7 @@ All implementations strictly adhere to:
 - **Asynchronous Coroutine Execution**: Non-blocking I/O operations are offloaded to `Dispatchers.IO` via Kotlin coroutines (`suspend fun` and `withContext(Dispatchers.IO)`).
 - **Concurrency Protection**: Utilizing coroutine-level `Mutex` (`Mutex.withLock`) to prevent race conditions during high-volume database upserts.
 - **Transactional Consistency**: Marking state-mutating persistence flows with Spring `@Transactional`.
-- **Fault Tolerance**: Automatic retry mechanisms (`@Retryable`) with exponential backoff on transient network faults (`RestClientException`, `SocketException`) and dead-letter queue routing.
+- **Fault Tolerance**: Non-blocking coroutine retry (`retryTransient` in `RetryUtils.kt`) with exponential backoff on transient network/DB faults (`RestClientException`, `SocketException`, `DataIntegrityViolationException`) and RabbitMQ dead-letter queue routing.
 
 ---
 

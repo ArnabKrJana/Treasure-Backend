@@ -12,6 +12,7 @@ import com.treasure.treasurebackend.repository.GameRepository
 import com.treasure.treasurebackend.service.GameService
 import com.treasure.treasurebackend.util.DealCategory
 import com.treasure.treasurebackend.util.RequirementType
+import com.treasure.treasurebackend.util.retryTransient
 import com.treasure.treasurebackend.util.toEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -19,13 +20,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.redis.core.StringRedisTemplate
-import org.springframework.retry.annotation.Backoff
-import org.springframework.retry.annotation.Retryable
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClientException
 import java.net.SocketException
@@ -36,8 +37,8 @@ import java.time.Instant
  * Concrete implementation of [GameService] orchestrating multi-provider game data ingestion,
  * parallel enrichment, deal pagination, and mutex-protected database merging.
  *
- * Employs Spring Retry (`@Retryable`) on transient network and database integrity exceptions
- * with exponential backoff to ensure reliable API synchronization.
+ * Employs non-blocking coroutine retry ([retryTransient]) on transient network and database
+ * integrity exceptions with exponential backoff to ensure reliable API synchronization.
  *
  * @property itadClient REST client for IsThereAnyDeal pricing, search, and store deal endpoints.
  * @property igdbClient REST client for Twitch/IGDB game catalog and hype metrics.
@@ -51,11 +52,17 @@ class GameServiceImpl(
     private val igdbClient: IgdbApiClient,
     private val steamClient: SteamApiClient,
     private val gameRepository: GameRepository,
-    private val redisTemplate: StringRedisTemplate
+    private val redisTemplate: StringRedisTemplate,
+    @Value("\${app.retry.initial-delay-ms:2000}") private val retryInitialDelayMs: Long = 2000L
 ) : GameService {
     private val logger = LoggerFactory.getLogger(javaClass)
 
     private val saveMutex = Mutex()
+
+    private fun isTransientExternalError(error: Throwable): Boolean =
+        error is RestClientException ||
+            error is SocketException ||
+            error is DataIntegrityViolationException
 
     /**
      * Retrieves paginated game deals from ITAD for a specific deal category (e.g., `HOT_DEALS`).
@@ -68,42 +75,39 @@ class GameServiceImpl(
      * @param size Number of records per page.
      * @return Paginated [Page] of [GameEntity] instances.
      */
-    @Retryable(
-        retryFor = [
-            RestClientException::class,
-            SocketException::class,
-            org.springframework.dao.DataIntegrityViolationException::class
-        ],
-        maxAttempts = 3,
-        backoff = Backoff(delay = 2000, multiplier = 2.0)
-    )
-    override suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity> {
-        val targetCategory = DealCategory.valueOf(category)
+    override suspend fun getItadDealsPaged(category: String, page: Int, size: Int): Page<GameEntity> =
+        retryTransient(
+            maxAttempts = 3,
+            initialDelayMs = retryInitialDelayMs,
+            multiplier = 2.0,
+            shouldRetry = ::isTransientExternalError
+        ) {
+            val targetCategory = DealCategory.valueOf(category)
 
-        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
-        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
+            val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
+            val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
-        if (cachedPage.content.size == size) {
-            val fakeTotalCount = ((page + 1) * size + 1).toLong()
-            return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+            if (cachedPage.content.size == size) {
+                val fakeTotalCount = ((page + 1) * size + 1).toLong()
+                return@retryTransient PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+            }
+
+            val offset = page * size
+            val sortParam = if (targetCategory == DealCategory.HOT_DEALS) "-hot" else "-cut"
+
+            val response = itadClient.getDeals("IN", sortParam, "61,35,16", size, offset)
+
+            val fetchedEntities = response.list.map { it.toEntity(targetCategory) }
+            val savedEntities = mergeAndSaveGames(fetchedEntities)
+
+            val totalCount = if (response.hasMore) {
+                ((page + 1) * size + 1).toLong()
+            } else {
+                (page * size + response.list.size).toLong()
+            }
+
+            PageImpl(savedEntities, pageRequest, totalCount)
         }
-
-        val offset = page * size
-        val sortParam = if (targetCategory == DealCategory.HOT_DEALS) "-hot" else "-cut"
-
-        val response = itadClient.getDeals("IN", sortParam, "61,35,16", size, offset)
-
-        val fetchedEntities = response.list.map { it.toEntity(targetCategory) }
-        val savedEntities = mergeAndSaveGames(fetchedEntities)
-
-        val totalCount = if (response.hasMore) {
-            ((page + 1) * size + 1).toLong()
-        } else {
-            (page * size + response.list.size).toLong()
-        }
-
-        return PageImpl(savedEntities, pageRequest, totalCount)
-    }
 
     /**
      * Retrieves paginated deals filtered in-memory for a specific operating system platform ID.
@@ -116,46 +120,43 @@ class GameServiceImpl(
      * @param platformId Operating system identifier (2 = Mac, 3 = Linux).
      * @return Paginated [Page] of platform-compatible [GameEntity] items.
      */
-    @Retryable(
-        retryFor = [
-            RestClientException::class,
-            SocketException::class,
-            org.springframework.dao.DataIntegrityViolationException::class
-        ],
-        maxAttempts = 3,
-        backoff = Backoff(delay = 2000, multiplier = 2.0)
-    )
-    override suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity> {
-        val targetCategory = if (platformId == 2) DealCategory.MAC_COMPATIBLE else DealCategory.LINUX_COMPATIBLE
+    override suspend fun getPlatformSpecificDealsPaged(page: Int, size: Int, platformId: Int): Page<GameEntity> =
+        retryTransient(
+            maxAttempts = 3,
+            initialDelayMs = retryInitialDelayMs,
+            multiplier = 2.0,
+            shouldRetry = ::isTransientExternalError
+        ) {
+            val targetCategory = if (platformId == 2) DealCategory.MAC_COMPATIBLE else DealCategory.LINUX_COMPATIBLE
 
-        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
-        val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
+            val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "discountPercent"))
+            val cachedPage = gameRepository.findByCategoriesContaining(targetCategory, pageRequest)
 
-        if (cachedPage.content.size == size) {
-            val fakeTotalCount = ((page + 1) * size + 1).toLong()
-            return PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+            if (cachedPage.content.size == size) {
+                val fakeTotalCount = ((page + 1) * size + 1).toLong()
+                return@retryTransient PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+            }
+
+            val overFetchSize = size * 4
+            val offset = page * overFetchSize
+
+            val response = itadClient.getDeals("IN", "-hot", "61,35,16", overFetchSize, offset)
+
+            val filteredDeals = response.list.filter { deal ->
+                deal.deal.platforms?.any { it.id == platformId } == true
+            }.take(size)
+
+            val fetchedEntities = filteredDeals.map { it.toEntity(targetCategory) }
+            val savedEntities = mergeAndSaveGames(fetchedEntities)
+
+            val totalCount = if (response.hasMore) {
+                ((page + 1) * size + 1).toLong()
+            } else {
+                (page * size + filteredDeals.size).toLong()
+            }
+
+            PageImpl(savedEntities, pageRequest, totalCount)
         }
-
-        val overFetchSize = size * 4
-        val offset = page * overFetchSize
-
-        val response = itadClient.getDeals("IN", "-hot", "61,35,16", overFetchSize, offset)
-
-        val filteredDeals = response.list.filter { deal ->
-            deal.deal.platforms?.any { it.id == platformId } == true
-        }.take(size)
-
-        val fetchedEntities = filteredDeals.map { it.toEntity(targetCategory) }
-        val savedEntities = mergeAndSaveGames(fetchedEntities)
-
-        val totalCount = if (response.hasMore) {
-            ((page + 1) * size + 1).toLong()
-        } else {
-            (page * size + filteredDeals.size).toLong()
-        }
-
-        return PageImpl(savedEntities, pageRequest, totalCount)
-    }
 
     /**
      * Retrieves upcoming games from IGDB sorted by anticipation and hype score.
@@ -167,62 +168,61 @@ class GameServiceImpl(
      * @param size Number of items per page.
      * @return Paginated [Page] of anticipated [GameEntity] records.
      */
-    @Retryable(
-        retryFor = [
-            RestClientException::class,
-            SocketException::class,
-            org.springframework.dao.DataIntegrityViolationException::class
-        ],
-        maxAttempts = 3,
-        backoff = Backoff(delay = 2000, multiplier = 2.0)
-    )
-    override suspend fun getIgdbAnticipatedPaged(page: Int, size: Int): Page<GameEntity> = coroutineScope {
-        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "expectedReleaseDate"))
+    override suspend fun getIgdbAnticipatedPaged(page: Int, size: Int): Page<GameEntity> =
+        retryTransient(
+            maxAttempts = 3,
+            initialDelayMs = retryInitialDelayMs,
+            multiplier = 2.0,
+            shouldRetry = ::isTransientExternalError
+        ) {
+            coroutineScope {
+                val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "expectedReleaseDate"))
 
-        val cachedPage = gameRepository.findByCategoriesContaining(DealCategory.MOST_ANTICIPATED, pageRequest)
-        if (cachedPage.content.size == size) {
-            val fakeTotalCount = ((page + 1) * size + 1).toLong()
-            return@coroutineScope PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+                val cachedPage = gameRepository.findByCategoriesContaining(DealCategory.MOST_ANTICIPATED, pageRequest)
+                if (cachedPage.content.size == size) {
+                    val fakeTotalCount = ((page + 1) * size + 1).toLong()
+                    return@coroutineScope PageImpl(cachedPage.content, pageRequest, fakeTotalCount)
+                }
+
+                val offset = page * size
+                val currentUnixTime = System.currentTimeMillis() / 1000
+
+                val dataQuery = """
+                    fields name, cover.image_id, artworks.image_id, first_release_date, hypes, summary, genres.name, platforms.name, external_games.uid, external_games.category;
+                    where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
+                    sort hypes desc;
+                    limit $size;
+                    offset $offset;
+                """.trimIndent()
+
+                val countQuery = """
+                    where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
+                """.trimIndent()
+
+                val redisCountKey = "igdb:anticipated:total_count"
+                val cachedCountStr = redisTemplate.opsForValue().get(redisCountKey)
+
+                val gamesJob = async(Dispatchers.IO) { igdbClient.fetchGames(dataQuery) }
+                val countJob = if (cachedCountStr == null) {
+                    async(Dispatchers.IO) { igdbClient.fetchGamesCount(countQuery) }
+                } else null
+
+                val igdbGames = gamesJob.await()
+
+                val totalCount: Long = if (cachedCountStr != null) {
+                    cachedCountStr.toLong()
+                } else {
+                    val freshCount = countJob?.await()?.count ?: 0L
+                    redisTemplate.opsForValue().set(redisCountKey, freshCount.toString(), Duration.ofHours(12))
+                    freshCount
+                }
+
+                val fetchedEntities = igdbGames.map { it.toEntity(DealCategory.MOST_ANTICIPATED) }
+                val savedEntities = mergeAndSaveGames(fetchedEntities)
+
+                PageImpl(savedEntities, pageRequest, totalCount)
+            }
         }
-
-        val offset = page * size
-        val currentUnixTime = System.currentTimeMillis() / 1000
-
-        val dataQuery = """
-            fields name, cover.image_id, artworks.image_id, first_release_date, hypes, summary, genres.name, platforms.name, external_games.uid, external_games.category;
-            where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
-            sort hypes desc;
-            limit $size;
-            offset $offset;
-        """.trimIndent()
-
-        val countQuery = """
-            where first_release_date > $currentUnixTime & game_type = 0 & platforms = (6);
-        """.trimIndent()
-
-        val redisCountKey = "igdb:anticipated:total_count"
-        val cachedCountStr = redisTemplate.opsForValue().get(redisCountKey)
-
-        val gamesJob = async(Dispatchers.IO) { igdbClient.fetchGames(dataQuery) }
-        val countJob = if (cachedCountStr == null) {
-            async(Dispatchers.IO) { igdbClient.fetchGamesCount(countQuery) }
-        } else null
-
-        val igdbGames = gamesJob.await()
-
-        val totalCount: Long = if (cachedCountStr != null) {
-            cachedCountStr.toLong()
-        } else {
-            val freshCount = countJob?.await()?.count ?: 0L
-            redisTemplate.opsForValue().set(redisCountKey, freshCount.toString(), Duration.ofHours(12))
-            freshCount
-        }
-
-        val fetchedEntities = igdbGames.map { it.toEntity(DealCategory.MOST_ANTICIPATED) }
-        val savedEntities = mergeAndSaveGames(fetchedEntities)
-
-        return@coroutineScope PageImpl(savedEntities, pageRequest, totalCount)
-    }
 
     /**
      * Searches games by title or keyword query against ITAD.

@@ -5,7 +5,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
 import org.springframework.data.web.config.EnableSpringDataWebSupport
-import org.springframework.retry.annotation.EnableRetry
 import org.springframework.scheduling.annotation.EnableScheduling
 
 /**
@@ -15,12 +14,10 @@ import org.springframework.scheduling.annotation.EnableScheduling
  * - Excludes [UserDetailsServiceAutoConfiguration] to disable default Spring Security in-memory user generation.
  * - Enables [EnableSpringDataWebSupport] with [EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO] for consistent REST page serialization.
  * - Enables [EnableScheduling] to drive background deal synchronization and database pruning jobs.
- * - Enables [EnableRetry] to support declarative retry policies across external HTTP integrations.
  */
 @SpringBootApplication(exclude = [UserDetailsServiceAutoConfiguration::class])
 @EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 @EnableScheduling
-@EnableRetry
 class TreasureBackendApplication
 
 /**

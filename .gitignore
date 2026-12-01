@@ -40,10 +40,12 @@ out/
 .kotlin
 docker-compose.yaml
 *.yaml
+!src/test/resources/application-test.yaml
 system.env
 
 ### Environment & Deployment Artifacts ###
-.env
+*.env
+.env*
 *.zip
 
 ### Scratch Scripts & Notes ###

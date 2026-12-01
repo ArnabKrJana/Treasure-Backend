@@ -5,7 +5,7 @@
 The `security` package provides the complete authentication, authorization, and cryptographic token foundation for the **Treasure Backend** application.
 
 It establishes a stateless, token-based security architecture built upon:
-- **Spring Security 6** with declarative method-level authorization (`@EnableMethodSecurity`, `@PreAuthorize`).
+- **Spring Security** with declarative method-level authorization (`@EnableMethodSecurity`, `@PreAuthorize`).
 - **JSON Web Tokens (JWT)** for short-lived, digitally signed access tokens using HMAC-SHA256.
 - **Opaque Cryptographic Refresh Tokens** stored securely as SHA-256 hashes in PostgreSQL.
 - **High-Performance Redis Caching** for instant token blacklisting and user principal caching (15-minute TTL).

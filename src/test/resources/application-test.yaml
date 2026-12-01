@@ -1,0 +1,39 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+  flyway:
+    enabled: true
+
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          enabled: true
+          initial-interval: 200
+          max-attempts: 3
+          multiplier: 2.0
+
+rate-limit:
+  capacity: 5
+  refill: 1
+
+google:
+  client-id: test-google-client-id
+  client-secret: test-google-client-secret
+
+twitch:
+  client-id: test-twitch-client-id
+  client-secret: test-twitch-client-secret
+
+itad:
+  api-key: test-itad-api-key
+
+control:
+  super-admin-email: superadmin@treasure.dev
+
+app:
+  retry:
+    initial-delay-ms: 100

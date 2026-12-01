@@ -1,0 +1,153 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/deals/v2"
+      },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "nextOffset": 10,
+          "hasMore": true,
+          "list": [
+            { "id": "perf-1", "title": "Perf Game 1", "slug": "perf-1", "type": "game", "assets": { "banner400": "https://cdn/1.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 299.0 }, "regular": { "amount": 599.0 }, "cut": 50, "url": "https://store/1", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-2", "title": "Perf Game 2", "slug": "perf-2", "type": "game", "assets": { "banner400": "https://cdn/2.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 399.0 }, "regular": { "amount": 799.0 }, "cut": 50, "url": "https://store/2", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-3", "title": "Perf Game 3", "slug": "perf-3", "type": "game", "assets": { "banner400": "https://cdn/3.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 499.0 }, "regular": { "amount": 999.0 }, "cut": 50, "url": "https://store/3", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-4", "title": "Perf Game 4", "slug": "perf-4", "type": "game", "assets": { "banner400": "https://cdn/4.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 199.0 }, "regular": { "amount": 399.0 }, "cut": 50, "url": "https://store/4", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-5", "title": "Perf Game 5", "slug": "perf-5", "type": "game", "assets": { "banner400": "https://cdn/5.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 249.0 }, "regular": { "amount": 499.0 }, "cut": 50, "url": "https://store/5", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-6", "title": "Perf Game 6", "slug": "perf-6", "type": "game", "assets": { "banner400": "https://cdn/6.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 349.0 }, "regular": { "amount": 699.0 }, "cut": 50, "url": "https://store/6", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-7", "title": "Perf Game 7", "slug": "perf-7", "type": "game", "assets": { "banner400": "https://cdn/7.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 449.0 }, "regular": { "amount": 899.0 }, "cut": 50, "url": "https://store/7", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-8", "title": "Perf Game 8", "slug": "perf-8", "type": "game", "assets": { "banner400": "https://cdn/8.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 549.0 }, "regular": { "amount": 1099.0 }, "cut": 50, "url": "https://store/8", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-9", "title": "Perf Game 9", "slug": "perf-9", "type": "game", "assets": { "banner400": "https://cdn/9.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 649.0 }, "regular": { "amount": 1299.0 }, "cut": 50, "url": "https://store/9", "platforms": [{ "id": 1, "name": "windows" }] } },
+            { "id": "perf-10", "title": "Perf Game 10", "slug": "perf-10", "type": "game", "assets": { "banner400": "https://cdn/10.jpg", "boxart": null }, "deal": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 749.0 }, "regular": { "amount": 1499.0 }, "cut": 50, "url": "https://store/10", "platforms": [{ "id": 1, "name": "windows" }] } }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/games/info/v2"
+      },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "perf-1",
+          "title": "Perf Game",
+          "appid": 1145360,
+          "assets": null,
+          "developers": [],
+          "publishers": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/games/overview/v2"
+      },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "prices": [
+            { "id": "perf-1", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 299.0 }, "regular": { "amount": 599.0 }, "cut": 50, "url": "https://store/1", "timestamp": null } },
+            { "id": "perf-2", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 399.0 }, "regular": { "amount": 799.0 }, "cut": 50, "url": "https://store/2", "timestamp": null } },
+            { "id": "perf-3", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 499.0 }, "regular": { "amount": 999.0 }, "cut": 50, "url": "https://store/3", "timestamp": null } },
+            { "id": "perf-4", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 199.0 }, "regular": { "amount": 399.0 }, "cut": 50, "url": "https://store/4", "timestamp": null } },
+            { "id": "perf-5", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 249.0 }, "regular": { "amount": 499.0 }, "cut": 50, "url": "https://store/5", "timestamp": null } },
+            { "id": "perf-6", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 349.0 }, "regular": { "amount": 699.0 }, "cut": 50, "url": "https://store/6", "timestamp": null } },
+            { "id": "perf-7", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 449.0 }, "regular": { "amount": 899.0 }, "cut": 50, "url": "https://store/7", "timestamp": null } },
+            { "id": "perf-8", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 549.0 }, "regular": { "amount": 1099.0 }, "cut": 50, "url": "https://store/8", "timestamp": null } },
+            { "id": "perf-9", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 649.0 }, "regular": { "amount": 1299.0 }, "cut": 50, "url": "https://store/9", "timestamp": null } },
+            { "id": "perf-10", "current": { "shop": { "id": 61, "name": "Steam" }, "price": { "amount": 749.0 }, "regular": { "amount": 1499.0 }, "cut": 50, "url": "https://store/10", "timestamp": null } }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/appdetails"
+      },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 250,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "1145360": {
+            "success": true,
+            "data": {
+              "name": "Hades",
+              "detailed_description": "<p>Full game description</p>",
+              "short_description": "Defy the god of the dead",
+              "required_age": "12",
+              "developers": ["Supergiant Games"],
+              "publishers": ["Supergiant Games"],
+              "header_image": "https://cdn/header.jpg",
+              "screenshots": [{ "path_thumbnail": "t1", "path_full": "https://cdn/full.jpg" }],
+              "movies": [],
+              "pc_requirements": {
+                "minimum": "<strong>OS:</strong> Windows 10<br><strong>Memory:</strong> 4 GB RAM",
+                "recommended": "<strong>Memory:</strong> 16 GB RAM"
+              },
+              "mac_requirements": [],
+              "linux_requirements": [],
+              "release_date": { "date": "17 Sep, 2020" },
+              "platforms": { "windows": true, "mac": true, "linux": false },
+              "genres": [{ "description": "Action" }]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/token"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "access_token": "perf-twitch-token", "expires_in": 7200, "token_type": "bearer" }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/games"
+      },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": []
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/games/count"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "count": 0 }
+      }
+    }
+  ]
+}

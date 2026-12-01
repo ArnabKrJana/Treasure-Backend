@@ -1,10 +1,9 @@
 package com.treasure.treasurebackend
 
+import com.treasure.treasurebackend.integration.BaseIntegrationTest
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.context.SpringBootTest
 
-@SpringBootTest
-class TreasureBackendApplicationTests {
+class TreasureBackendApplicationTests : BaseIntegrationTest() {
 
     @Test
     fun contextLoads() {

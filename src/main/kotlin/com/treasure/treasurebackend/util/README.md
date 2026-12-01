@@ -18,6 +18,7 @@ This package serves as the core utility and translation layer, enabling seamless
 | [`JobConstants.kt`](file:///src/main/kotlin/com/treasure/treasurebackend/util/JobConstants.kt) | `data object` | Execution rates and cron expressions governing tiered scheduled synchronization jobs (Tier 1 fast sync, Tier 2 daily sync, Tier 3 weekly garbage collection). |
 | [`Mappers.kt`](file:///src/main/kotlin/com/treasure/treasurebackend/util/Mappers.kt) | Extension Functions | Extension mappers transforming upstream external DTOs (`ItadDealItemDto`, `ItadSearchItemDto`, `IgdbGameDto`) into standard persistent `GameEntity` domain instances. |
 | [`RequirementType.kt`](file:///src/main/kotlin/com/treasure/treasurebackend/util/RequirementType.kt) | `enum class` | Classification enum for PC system hardware specifications (`MINIMUM`, `MAXIMUM`). |
+| [`RetryUtils.kt`](file:///src/main/kotlin/com/treasure/treasurebackend/util/RetryUtils.kt) | Coroutine Helper | Non-blocking exponential-backoff retry utility (`retryTransient`) for suspending external API and DB operations. |
 
 ---
 
@@ -66,3 +67,8 @@ This package serves as the core utility and translation layer, enabling seamless
   - Extracts Steam App ID from external game links (`category == 1`) to ensure consistent ID alignment across storefronts.
   - Synthesizes CDN image URLs (`https://images.igdb.com/igdb/image/upload/t_cover_big/{id}.jpg` and `t_1080p/{id}.jpg`) from raw IGDB hash identifiers.
   - Captures release dates and community hype scores.
+
+### 6. `RetryUtils`
+- **`retryTransient(...)`**:
+  - Executes suspending blocks with configurable `maxAttempts`, `initialDelayMs`, exponential `multiplier`, and a `shouldRetry` predicate using non-blocking `kotlinx.coroutines.delay`.
+  - Immediately rethrows `CancellationException` to preserve structured concurrency.

@@ -2,6 +2,7 @@ package com.treasure.treasurebackend.exception
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -56,6 +57,22 @@ class GlobalExceptionHandler {
         )
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response)
+    }
+
+    /**
+     * Handles Spring Security authorization failures (e.g., `@PreAuthorize` denials).
+     *
+     * Prevents the catch-all [Exception] handler from masking authorization denials as HTTP 500,
+     * returning HTTP 403 Forbidden with a sanitized JSON error body instead.
+     *
+     * @param e The caught [AccessDeniedException].
+     * @return [ResponseEntity] with HTTP 403 Forbidden.
+     */
+    @ExceptionHandler(AccessDeniedException::class)
+    fun handleAccessDeniedException(e: AccessDeniedException): ResponseEntity<Map<String, String>> {
+        return ResponseEntity
+            .status(HttpStatus.FORBIDDEN)
+            .body(mapOf("error" to "Access denied"))
     }
 
     /**
