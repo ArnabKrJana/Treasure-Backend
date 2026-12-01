@@ -57,4 +57,8 @@ This log records the real production bugs, configuration gaps, and documentation
 - **k6 Docker Benchmarks (`450M` RAM / `-Xmx350m`):**
   - Cache Miss vs Hit (`/games/{id}/details`): `p50` `518.23 ms → 31.98 ms` (`-93.8%`), `p95` `689.91 ms → 73.13 ms` (`-89.4%`)
   - 40-VU Concurrency Stress: `25,026` requests, `856.65 req/s`, `p95 = 89.60 ms`, `0.00%` failures (`122.58 MB` heap used / `449.8 MiB` RSS)
+  - Staged Ramp-Up (`100 → 300 → 600 → 1000` VUs, `sleep(1)`): `33,807` requests, `0.00%` failures, `466.69 req/s` overall (`p95`: `24.35 ms` @100 VUs → `6.82 ms` @300 VUs → `9.95 ms` @600 VUs → `27.47 ms` @1,000 VUs; `160.47 MB` heap / `433.3 MiB` RSS)
   - Bucket4j + Redis Rate-Limit Burst (100 reqs in 0.5s): `62` allowed (`200`), `38` blocked (`429` + `X-RateLimit-Retry-After`)
+- **Live Render Free-Tier Smoke Verification (`https://treasure-backend-i2qf.onrender.com`):**
+  - `GET /actuator/health` (`11 / 11` `200 UP`): initial `2334.14 ms`, warm `p50 = 184.66 ms` / `p95 = 262.42 ms`
+  - `POST /auth/github` returned `401` with `X-RateLimit-Remaining: 59` (live Upstash Redis Bucket4j verified); `GET /admin/stats` (unauthenticated) returned `401`; `GET /v3/api-docs` returned `200` (`11,417` bytes)

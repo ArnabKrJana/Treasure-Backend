@@ -215,7 +215,7 @@ This repository includes a **5-layer test and benchmark suite** with detailed, b
 | **Layer 2** | **Service Unit Tests** — MockK + `kotlinx-coroutines-test` covering caching, super-admin lock, wishlist self-healing, token rotation, Drive queueing | **37 tests** | [`service/README.md`](src/test/kotlin/com/treasure/treasurebackend/service/README.md) |
 | **Layer 3** | **Web, Security & Rate-Limit Slices** — `@WebMvcTest` + `MockMvc` covering `SecurityConfig`, `JwtAuthenticationFilter`, `@Valid`, `@PreAuthorize`, `RateLimitInterceptor` | **19 tests** | [`web/README.md`](src/test/kotlin/com/treasure/treasurebackend/web/README.md) |
 | **Layer 4** | **Real Infrastructure Integration** — Testcontainers (PostgreSQL 16 + Flyway `JSONB`, Redis 7 Bucket4j, RabbitMQ 4 DLQ) + WireMock `503` retry recovery | **8 tests** | [`integration/README.md`](src/test/kotlin/com/treasure/treasurebackend/integration/README.md) |
-| **Layer 5** | **Load & Performance Benchmarks** — Grafana `k6` against `450M` / `-Xmx350m` Docker container + WireMock (plus Render smoke script) | **3 k6 suites** | [`perf/README.md`](perf/README.md) |
+| **Layer 5** | **Load & Performance Benchmarks** — Grafana `k6` against `450M` / `-Xmx350m` Docker container + WireMock (plus Render smoke check) | **4 k6 suites** | [`perf/README.md`](perf/README.md) |
 
 ### Running Automated Tests & JaCoCo Coverage
 
@@ -231,8 +231,9 @@ This repository includes a **5-layer test and benchmark suite** with detailed, b
 - **Verified JaCoCo Coverage:** **81.2% overall line coverage** (`1189 / 1465` lines), with **100%** line coverage in `security`, `exception`, `interceptor`, `client/interceptor`, and `config` (report generated at `build/reports/jacoco/test/html/index.html`)
 - **Verified `k6` Benchmarks (`450M` RAM / `-Xmx350m` container):**
   - Cut `/games/{id}/details` median latency by **93.8%** (`518.23 ms` miss → `31.98 ms` hit) and `p95` by **89.4%** (`689.91 ms` → `73.13 ms`)
-  - Sustained **856.65 req/s** (`p95 = 89.60 ms`, `0.00%` errors across `25,026` requests at 40 VUs)
-  - Verified Bucket4j + Redis burst limiting (`62` allowed / `38` HTTP `429` blocked on a 100-request burst)
+  - Sustained **856.65 req/s** at 40 zero-sleep VUs (`p95 = 89.60 ms`, `0.00%` errors across `25,026` requests)
+  - Staged ramp-up (`100 → 300 → 600 → 1000` concurrent VUs, `sleep(1)`) served **33,807** requests with **0.00% failures** (`466.69 req/s` avg throughput, holding `p95` at **6.82 ms** at 300 VUs and **27.47 ms** at 1,000 VUs)
+  - Verified Bucket4j + Redis burst limiting (`62` allowed / `38` HTTP `429` blocked on a 100-request burst) and live Render health + Upstash Redis rate limiting (`184.66 ms` warm `p50`)
 
 ---
 
