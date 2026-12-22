@@ -107,10 +107,20 @@ All versions below match [`build.gradle.kts`](build.gradle.kts), [`gradle-wrappe
 
 # Architecture & Preview
 
-<p align="center">
-  <img src="assets/screenshots/screenshot_1.png" width="30%">
-  <img src="assets/screenshots/screenshot_2.png" width="30%">
-  <img src="assets/screenshots/screenshot_3.png" width="30%">
+<p align="left">
+  <a href="https://youtube.com/shorts/XwtVrEoRZl8?feature=share" target="_blank">
+    <img src="https://img.youtube.com/vi/XwtVrEoRZl8/hqdefault.jpg" alt="Watch Treasure App Demo Video" width="300" >
+  </a>
+  <br><br>
+  <a href="https://youtube.com/shorts/XwtVrEoRZl8?feature=share" target="_blank">
+    <img src="https://img.shields.io/badge/YouTube-Watch%20Demo%20Video-red?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Demo Video on YouTube">
+  </a>
+</p>
+
+<br>
+<p align="left">
+  <img src="assets/screenshots/screenshot_1.png" width="50%"><img src="assets/screenshots/screenshot_2.png" width="50%">
+  <img src="assets/screenshots/screenshot_3.png" width="50%">
 </p>
 
 ```mermaid
